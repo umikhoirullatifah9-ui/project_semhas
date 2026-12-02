@@ -19,3 +19,4 @@ scratch_*
 
 # Sensitive / Temporary
 *.tmp
+database/backup/

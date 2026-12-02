@@ -33,6 +33,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
 
             foreach ($statusMap as $idAnggota => $stKehadiran) {
                 $idAgt = (int)$idAnggota;
+                if ($idAgt <= 0 || is_pembina_anggota($pdo, $idAgt)) {
+                    continue;
+                }
                 $validSt = in_array($stKehadiran, ['Hadir', 'Izin', 'Sakit', 'Alpa'], true) ? $stKehadiran : 'Hadir';
                 $ket = trim($ketMap[$idAgt] ?? '');
 
@@ -59,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
 // Ambil seluruh kegiatan bertipe 'Latihan Rutin'
 $latihanList = $pdo->query("
     SELECT k.*, d.nama_divisi,
-           (SELECT COUNT(*) FROM absensi a WHERE a.id_kegiatan = k.id_kegiatan) AS total_tercatat
+           (SELECT COUNT(*) FROM absensi a JOIN anggota ag ON a.id_anggota = ag.id_anggota LEFT JOIN jabatan j ON ag.id_jabatan = j.id_jabatan WHERE a.id_kegiatan = k.id_kegiatan AND LOWER(COALESCE(j.nama_jabatan, '')) != 'pembina') AS total_tercatat
     FROM kegiatan k
     LEFT JOIN divisi d ON k.id_divisi = d.id_divisi
     WHERE k.jenis_kegiatan = 'Latihan Rutin'
@@ -84,8 +87,10 @@ if ($selectedKegiatan) {
                ab.status_kehadiran, ab.keterangan, ab.waktu_absen
         FROM anggota a
         LEFT JOIN divisi d ON a.id_divisi = d.id_divisi
+        LEFT JOIN jabatan j ON a.id_jabatan = j.id_jabatan
         LEFT JOIN absensi ab ON ab.id_anggota = a.id_anggota AND ab.id_kegiatan = :keg
         WHERE a.status_keanggotaan = 'Aktif'
+          AND LOWER(COALESCE(j.nama_jabatan, '')) != 'pembina'
         ORDER BY (a.id_divisi = :div_prio) DESC, a.nama_lengkap ASC
     ");
     $stmtAgt->execute([
@@ -95,7 +100,7 @@ if ($selectedKegiatan) {
     $anggotaAbsensi = $stmtAgt->fetchAll();
 }
 
-// Rekap Kehadiran Anggota khusus Latihan Rutin
+// Rekap Kehadiran Anggota khusus Latihan Rutin (tanpa Pembina)
 $rekapAnggota = $pdo->query("
     SELECT a.kode_anggota, a.npm, a.nama_lengkap, d.nama_divisi,
            SUM(CASE WHEN ab.status_kehadiran = 'Hadir' THEN 1 ELSE 0 END) AS jml_hadir,
@@ -105,8 +110,10 @@ $rekapAnggota = $pdo->query("
            COUNT(ab.id_absensi) AS total_sesi
     FROM anggota a
     LEFT JOIN divisi d ON a.id_divisi = d.id_divisi
+    LEFT JOIN jabatan j ON a.id_jabatan = j.id_jabatan
     LEFT JOIN absensi ab ON ab.id_anggota = a.id_anggota AND ab.tipe_absensi = 'Latihan Rutin'
     WHERE a.status_keanggotaan = 'Aktif'
+      AND LOWER(COALESCE(j.nama_jabatan, '')) != 'pembina'
     GROUP BY a.id_anggota
     ORDER BY jml_hadir DESC, a.nama_lengkap ASC
 ")->fetchAll();

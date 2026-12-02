@@ -28,7 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $identityValue = $identity;
 
     if ($identity === '' || $password === '') {
-        $error = 'Username/Email dan Password wajib diisi.';
+        $error = 'Username / NPM / Nama dan Password wajib diisi.';
     } else {
         // Cari akun dengan fleksibel: Username, Email, NPM, Kode Anggota, atau Nama (misal: "Siti", "Fajar", "Bagas")
         $cleanIdentity = trim($identity);
@@ -153,7 +153,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 exit;
             }
         } else {
-            $error = 'Username/Email atau Password yang Anda masukkan salah.';
+            $error = 'Username / NPM / Nama atau Password yang Anda masukkan salah.';
         }
     }
 }
@@ -426,7 +426,7 @@ $flash = get_flash();
         }
         .demo-buttons {
             display: grid;
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: 1fr;
             gap: 10px;
         }
         .btn-demo {
@@ -553,7 +553,7 @@ $flash = get_flash();
                     <div class="form-group">
                         <label for="identity">Username, NPM, atau Nama Anggota</label>
                         <div class="input-icon-wrap">
-                            <input type="text" id="identity" name="identity" class="form-control" placeholder="Contoh: Siti, Fajar, atau 2210511019" value="<?= e($identityValue) ?>" required autofocus>
+                            <input type="text" id="identity" name="identity" class="form-control" placeholder="Masukkan Nama Lengkap, Username, atau NPM" value="<?= e($identityValue) ?>" required autofocus>
                         </div>
                     </div>
 
@@ -578,10 +578,6 @@ $flash = get_flash();
                         <button type="button" class="btn-demo" onclick="fillDemo('admin', 'admin123')">
                             <strong>Admin / Pengurus</strong>
                             <span>user: admin | pass: admin123</span>
-                        </button>
-                        <button type="button" class="btn-demo" onclick="fillDemo('fajar', 'futsal')">
-                            <strong>Anggota UKM (Futsal)</strong>
-                            <span>user: fajar | pass: futsal</span>
                         </button>
                     </div>
                 </div>

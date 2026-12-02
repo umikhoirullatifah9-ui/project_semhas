@@ -35,7 +35,10 @@ $idDivisiFilter = (int)($_GET['id_divisi'] ?? 0);
 $kategoriFilter = trim($_GET['kategori'] ?? '');
 $searchMember   = trim($_GET['q'] ?? '');
 
-$where = ["a.status_keanggotaan = 'Aktif'"];
+$where = [
+    "a.status_keanggotaan = 'Aktif'",
+    "LOWER(COALESCE(j.nama_jabatan, '')) != 'pembina'"
+];
 $params = [];
 
 if ($idDivisiFilter > 0) {
@@ -177,7 +180,11 @@ include dirname(__DIR__, 2) . '/includes/header.php';
         <h2>Rekapitulasi Program Kerja &amp; Kontribusi Anggota</h2>
         <p>Laporan komprehensif tingkat keaktifan dan partisipasi anggota UKM Olahraga pada kepengurusan Angkatan 2024.</p>
     </div>
-    <div class="action-btns" style="display:flex;gap:8px;">
+    <div class="action-btns" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a href="lpj_periode.php?id_periode=<?= $idPeriode ?>" class="btn btn-success" style="font-weight:600;">
+            <i class="fa-solid fa-file-contract"></i>
+            <span>LPJ Akhir Periode</span>
+        </a>
         <button type="button" class="btn btn-primary" onclick="window.print()" style="font-weight:600;">
             <i class="fa-solid fa-print"></i>
             <span>Cetak Rekapitulasi Lengkap</span>
@@ -465,21 +472,49 @@ include dirname(__DIR__, 2) . '/includes/header.php';
 
 <style>
 @media print {
-    .app-sidebar, .app-navbar, .page-header-bar .action-btns, .no-print, .app-footer {
+    .app-sidebar, .app-navbar, .page-header-bar, .page-header-bar .action-btns, .no-print, .app-footer {
         display: none !important;
     }
-    .app-main {
+    .app-layout, .app-main, .app-content {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
         margin-left: 0 !important;
-    }
-    .app-content {
         padding: 0 !important;
+        overflow: visible !important;
     }
     .print-only {
         display: block !important;
+        color: #000000 !important;
+        margin-bottom: 12px !important;
+        padding-bottom: 8px !important;
+    }
+    .print-only * {
+        color: #000000 !important;
     }
     .card {
         border: none !important;
         box-shadow: none !important;
+        margin-bottom: 12px !important;
+    }
+    .table-responsive {
+        overflow: visible !important;
+        width: 100% !important;
+    }
+    .table {
+        width: 100% !important;
+        max-width: 100% !important;
+        table-layout: fixed !important;
+        font-size: 7.5pt !important;
+    }
+    .table th, .table td {
+        padding: 3px 4px !important;
+        font-size: 7.5pt !important;
+        white-space: normal !important;
+        overflow-wrap: anywhere !important;
+    }
+    .table th div, .table td div, .table td span {
+        color: #000000 !important;
     }
 }
 </style>

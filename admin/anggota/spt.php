@@ -20,10 +20,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
     $sebutan   = trim($_POST['sebutan'] ?? '');
 
     if ($sebutan === '' && $jk !== null) {
-        $sebutan = $jk === 'L' ? 'Saudara' : 'Saudari';
+        $sebutan = $jk;
     }
 
     if ($idAnggota > 0) {
+        $stOld = $pdo->prepare("SELECT spt, no_surat FROM anggota WHERE id_anggota = :id");
+        $stOld->execute([':id' => $idAnggota]);
+        $oldRow = $stOld->fetch();
+        $sptLama = ($oldRow && $oldRow['spt'] !== null) ? (int)$oldRow['spt'] : null;
+        $noSuratLama = $oldRow ? ($oldRow['no_surat'] ?? null) : null;
+
         $upd = $pdo->prepare("
             UPDATE anggota
             SET spt = :spt,
@@ -39,11 +45,80 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
             ':sebutan'  => $sebutan !== '' ? $sebutan : null,
             ':id'       => $idAnggota
         ]);
-        set_flash('success', 'Data SPT anggota berhasil diperbarui.');
+
+        $notifCreated = buat_notifikasi_spt($pdo, $idAnggota, $sptLama, $sptBaru, $noSuratLama, $noSurat !== '' ? $noSurat : null);
+        set_flash('success', 'Data SPT anggota berhasil diperbarui' . ($notifCreated ? ' dan notifikasi otomatis dikirim ke anggota.' : '.'));
     }
 
     $redirectQuery = $_POST['redirect_query'] ?? '';
     header('Location: spt.php' . ($redirectQuery !== '' ? '?' . $redirectQuery : ''));
+    exit;
+}
+
+// Proses Kirim Pengumuman / Notifikasi SPT ke Anggota Target (POST + CSRF)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'kirim_notif_spt') {
+    verify_csrf();
+    $target = trim($_POST['target'] ?? 'all');
+    $judul  = trim($_POST['judul'] ?? '');
+    $pesan  = trim($_POST['pesan'] ?? '');
+
+    if ($judul === '' || $pesan === '') {
+        set_flash('danger', 'Judul dan isi pesan notifikasi SPT wajib diisi.');
+        header('Location: spt.php');
+        exit;
+    }
+
+    $whereTarget = ["status_keanggotaan = 'Aktif'"];
+    $paramsTarget = [];
+
+    if ($target === 'none') {
+        $whereTarget[] = "spt IS NULL";
+    } elseif (in_array($target, ['1', '2', '3'], true)) {
+        $whereTarget[] = "spt = :tspt";
+        $paramsTarget[':tspt'] = (int)$target;
+    } elseif (preg_match('/^angkatan_(20[0-9]{2})$/', $target, $mAng)) {
+        $whereTarget[] = "angkatan = :tang";
+        $paramsTarget[':tang'] = $mAng[1];
+    }
+
+    $sqlTarget = "SELECT id_anggota, spt, no_surat FROM anggota WHERE " . implode(' AND ', $whereTarget);
+    $stTarget = $pdo->prepare($sqlTarget);
+    $stTarget->execute($paramsTarget);
+    $recipients = $stTarget->fetchAll();
+
+    if (empty($recipients)) {
+        set_flash('danger', 'Tidak ada anggota aktif pada target penerima yang dipilih.');
+        header('Location: spt.php');
+        exit;
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $insNotif = $pdo->prepare("
+            INSERT INTO notifikasi_spt (id_anggota, spt_sebelumnya, spt_baru, no_surat, judul, pesan, is_read)
+            VALUES (:id_agt, :spt_lama, :spt_baru, :no_surat, :judul, :pesan, 0)
+        ");
+        foreach ($recipients as $rec) {
+            $curSpt = $rec['spt'] !== null ? (int)$rec['spt'] : null;
+            $insNotif->execute([
+                ':id_agt'   => (int)$rec['id_anggota'],
+                ':spt_lama' => $curSpt,
+                ':spt_baru' => $curSpt,
+                ':no_surat' => $rec['no_surat'] ?? null,
+                ':judul'    => $judul,
+                ':pesan'    => $pesan,
+            ]);
+        }
+        $pdo->commit();
+        set_flash('success', 'Notifikasi SPT "' . $judul . '" berhasil dikirim ke ' . count($recipients) . ' anggota.');
+    } catch (PDOException $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        set_flash('danger', 'Gagal mengirim notifikasi SPT. Silakan coba lagi.');
+    }
+
+    header('Location: spt.php');
     exit;
 }
 
@@ -196,6 +271,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
         <p>Rekap resmi tingkatan SPT 1, SPT 2, dan SPT 3 beserta nomor surat dan sebutan anggota per cabang olahraga.</p>
     </div>
     <div class="action-btns no-print">
+        <button type="button" onclick="openNotifSptModal()" class="btn btn-navy">🔔 + Kirim Notifikasi SPT</button>
         <button type="button" onclick="window.print()" class="btn btn-outline">🖨️ Cetak Daftar SPT</button>
         <a href="index.php" class="btn btn-primary">Daftar Anggota Lengkap</a>
     </div>
@@ -315,8 +391,8 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                 <label for="jk">Jenis Kelamin</label>
                 <select id="jk" name="jk" class="form-control">
                     <option value="">-- Semua --</option>
-                    <option value="L" <?= $jkFilter === 'L' ? 'selected' : '' ?>>L (Saudara)</option>
-                    <option value="P" <?= $jkFilter === 'P' ? 'selected' : '' ?>>P (Saudari)</option>
+                    <option value="L" <?= $jkFilter === 'L' ? 'selected' : '' ?>>L (Laki-laki)</option>
+                    <option value="P" <?= $jkFilter === 'P' ? 'selected' : '' ?>>P (Perempuan)</option>
                 </select>
             </div>
             <div class="action-btns">
@@ -369,7 +445,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                                         <button
                                             type="button"
                                             class="btn btn-sm btn-outline"
-                                            onclick="openSptModal(<?= (int)$row['id_anggota'] ?>, '<?= e(addslashes($row['nama_lengkap'])) ?>', '<?= e(addslashes((string)($row['no_surat'] ?? ''))) ?>', '<?= (int)$row['spt'] ?>', '<?= e((string)($row['jenis_kelamin'] ?? 'L')) ?>', '<?= e(addslashes((string)($row['sebutan'] ?? 'Saudara'))) ?>')"
+                                            onclick="openSptModal(<?= (int)$row['id_anggota'] ?>, '<?= e(addslashes($row['nama_lengkap'])) ?>', '<?= e(addslashes((string)($row['no_surat'] ?? ''))) ?>', '<?= (int)$row['spt'] ?>', '<?= e((string)($row['jenis_kelamin'] ?? 'L')) ?>', '<?= e(addslashes((string)($row['sebutan'] ?? ($row['jenis_kelamin'] ?? 'L')))) ?>')"
                                         >Ubah SPT</button>
                                         <a href="edit.php?id=<?= (int)$row['id_anggota'] ?>" class="btn btn-sm btn-outline">Edit</a>
                                     </div>
@@ -412,20 +488,61 @@ include dirname(__DIR__, 2) . '/includes/header.php';
             <div class="form-grid">
                 <div class="form-group">
                     <label for="modalJk">Jenis Kelamin</label>
-                    <select id="modalJk" name="jenis_kelamin" class="form-control" onchange="document.getElementById('modalSebutan').value = this.value === 'P' ? 'Saudari' : 'Saudara'">
+                    <select id="modalJk" name="jenis_kelamin" class="form-control" onchange="document.getElementById('modalSebutan').value = this.value">
                         <option value="L">L (Laki-laki)</option>
                         <option value="P">P (Perempuan)</option>
                     </select>
                 </div>
                 <div class="form-group">
                     <label for="modalSebutan">Sebutan</label>
-                    <input type="text" id="modalSebutan" name="sebutan" class="form-control" value="Saudara">
+                    <input type="text" id="modalSebutan" name="sebutan" class="form-control" placeholder="L / P" value="L">
                 </div>
             </div>
 
             <div class="action-btns" style="margin-top:16px;justify-content:flex-end;">
                 <button type="button" class="btn btn-outline" onclick="closeSptModal()">Batal</button>
                 <button type="submit" class="btn btn-primary">Simpan Perubahan</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Kirim Notifikasi / Pengumuman SPT ke Anggota -->
+<div class="spt-modal-backdrop no-print" id="notifSptModal">
+    <div class="spt-modal-box">
+        <h3 style="margin:0 0 6px;color:#f8fafc;">Kirim Notifikasi SPT ke Anggota</h3>
+        <p style="margin:0 0 18px;color:#94a3b8;font-size:13px;">Kirim informasi jadwal pembagian, seleksi, atau pengumuman SPT ke portal notifikasi anggota.</p>
+        <form method="POST" action="spt.php">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="kirim_notif_spt">
+
+            <div class="form-group">
+                <label for="notifTarget">Target Penerima (Anggota Aktif)</label>
+                <select id="notifTarget" name="target" class="form-control">
+                    <option value="all">Semua Anggota Aktif</option>
+                    <option value="none">Anggota Belum SPT</option>
+                    <option value="1">Anggota SPT 1</option>
+                    <option value="2">Anggota SPT 2</option>
+                    <option value="3">Anggota SPT 3</option>
+                    <option value="angkatan_2024">Anggota Angkatan 2024</option>
+                    <option value="angkatan_2025">Anggota Angkatan 2025</option>
+                    <option value="angkatan_2026">Anggota Angkatan 2026</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="notifJudul">Judul Notifikasi *</label>
+                <input type="text" id="notifJudul" name="judul" class="form-control" maxlength="160" placeholder="Contoh: Jadwal Verifikasi Berkas SPT 2" required>
+            </div>
+
+            <div class="form-group">
+                <label for="notifPesan">Isi Pesan / Pengumuman SPT *</label>
+                <textarea id="notifPesan" name="pesan" class="form-control" rows="4" placeholder="Tuliskan detail jadwal, lokasi, atau informasi SPT untuk anggota..." required></textarea>
+            </div>
+
+            <div class="action-btns" style="margin-top:16px;justify-content:flex-end;">
+                <button type="button" class="btn btn-outline" onclick="closeNotifSptModal()">Batal</button>
+                <button type="submit" class="btn btn-primary">Kirim Notifikasi</button>
             </div>
         </form>
     </div>
@@ -438,7 +555,7 @@ function openSptModal(id, nama, noSurat, spt, jk, sebutan) {
     document.getElementById('modalNoSurat').value = noSurat;
     document.getElementById('modalSpt').value = spt;
     document.getElementById('modalJk').value = jk || 'L';
-    document.getElementById('modalSebutan').value = sebutan || (jk === 'P' ? 'Saudari' : 'Saudara');
+    document.getElementById('modalSebutan').value = sebutan || (jk === 'P' ? 'P' : 'L');
     document.getElementById('sptModal').classList.add('open');
 }
 function closeSptModal() {
@@ -446,6 +563,15 @@ function closeSptModal() {
 }
 document.getElementById('sptModal').addEventListener('click', function(e) {
     if (e.target === this) closeSptModal();
+});
+function openNotifSptModal() {
+    document.getElementById('notifSptModal').classList.add('open');
+}
+function closeNotifSptModal() {
+    document.getElementById('notifSptModal').classList.remove('open');
+}
+document.getElementById('notifSptModal').addEventListener('click', function(e) {
+    if (e.target === this) closeNotifSptModal();
 });
 </script>
 

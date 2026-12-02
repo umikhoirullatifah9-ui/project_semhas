@@ -21,6 +21,13 @@ $bulanIndo = [
     '07' => 'Jul', '08' => 'Agu', '09' => 'Sep', '10' => 'Okt', '11' => 'Nov', '12' => 'Des'
 ];
 $tglFormat = $namaHari . ', ' . date('d') . ' ' . ($bulanIndo[date('m')] ?? date('M')) . ' ' . date('Y');
+$navUnreadSpt = 0;
+if (($_SESSION['role'] ?? '') === 'anggota' && function_exists('hitung_notifikasi_spt_belum_dibaca')) {
+    $__pdoNb = (isset($pdo) && $pdo instanceof PDO) ? $pdo : (function_exists('getDBConnection') ? getDBConnection() : null);
+    if ($__pdoNb) {
+        $navUnreadSpt = hitung_notifikasi_spt_belum_dibaca($__pdoNb, (int)($_SESSION['id_anggota'] ?? 0));
+    }
+}
 ?>
 <header class="app-navbar no-print">
     <div class="navbar-left">
@@ -34,6 +41,15 @@ $tglFormat = $namaHari . ', ' . date('d') . ' ' . ($bulanIndo[date('m')] ?? date
     </div>
 
     <div class="navbar-right">
+        <?php if (($_SESSION['role'] ?? '') === 'anggota'): ?>
+            <a href="<?= $baseUrl ?>/anggota/notifikasi_spt.php" title="Notifikasi SPT<?= $navUnreadSpt > 0 ? ' (' . $navUnreadSpt . ' belum dibaca)' : '' ?>" style="position:relative;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:10px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);color:#e2e8f0;text-decoration:none;flex-shrink:0;">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                <?php if ($navUnreadSpt > 0): ?>
+                    <span style="position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:#ef4444;color:#ffffff;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;line-height:1;"><?= $navUnreadSpt ?></span>
+                <?php endif; ?>
+            </a>
+        <?php endif; ?>
+
         <?php if (!empty($divisiUser)): ?>
             <span class="navbar-cabor-badge">
                 <span class="pulse-indicator"></span> <?= e($divisiUser) ?>

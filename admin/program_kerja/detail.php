@@ -41,6 +41,62 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
     exit;
 }
 
+// Handler: Unggah Foto & Keterangan Wajib LPJ Program Kerja
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'upload_foto_lpj') {
+    verify_csrf();
+    $keteranganFoto = trim($_POST['keterangan_foto'] ?? '');
+
+    if ($keteranganFoto === '') {
+        set_flash('danger', 'Keterangan foto dokumentasi LPJ wajib diisi.');
+        header('Location: detail.php?id=' . $idProgja . '#dokumentasi-lpj');
+        exit;
+    }
+
+    $upload = upload_file($_FILES['foto_lpj'] ?? [], 'lpj_progja', ['jpg', 'jpeg', 'png', 'webp'], 5);
+    if (!$upload['status']) {
+        set_flash('danger', $upload['message']);
+        header('Location: detail.php?id=' . $idProgja . '#dokumentasi-lpj');
+        exit;
+    }
+
+    $insFoto = $pdo->prepare("
+        INSERT INTO progja_dokumentasi_lpj (id_progja, file_foto, keterangan_foto, uploaded_by)
+        VALUES (:id_progja, :foto, :ket, :uid)
+    ");
+    $insFoto->execute([
+        ':id_progja' => $idProgja,
+        ':foto'      => $upload['filename'],
+        ':ket'       => $keteranganFoto,
+        ':uid'       => !empty($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null,
+    ]);
+
+    set_flash('success', 'Foto dokumentasi beserta keterangan LPJ berhasil diunggah.');
+    header('Location: detail.php?id=' . $idProgja . '#dokumentasi-lpj');
+    exit;
+}
+
+// Handler: Hapus Foto LPJ Program Kerja
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delete_foto_lpj') {
+    verify_csrf();
+    $idFotoLpj = (int)($_POST['id_foto_lpj'] ?? 0);
+    if ($idFotoLpj > 0) {
+        $stCekF = $pdo->prepare("SELECT file_foto FROM progja_dokumentasi_lpj WHERE id_foto_lpj = :fid AND id_progja = :pid");
+        $stCekF->execute([':fid' => $idFotoLpj, ':pid' => $idProgja]);
+        $fotoRow = $stCekF->fetch();
+        if ($fotoRow) {
+            $absPath = ROOT_PATH . '/uploads/lpj_progja/' . $fotoRow['file_foto'];
+            if (is_file($absPath)) {
+                @unlink($absPath);
+            }
+            $pdo->prepare("DELETE FROM progja_dokumentasi_lpj WHERE id_foto_lpj = :fid AND id_progja = :pid")
+                ->execute([':fid' => $idFotoLpj, ':pid' => $idProgja]);
+            set_flash('success', 'Foto dokumentasi LPJ berhasil dihapus.');
+        }
+    }
+    header('Location: detail.php?id=' . $idProgja . '#dokumentasi-lpj');
+    exit;
+}
+
 // Ambil Detail Program Kerja
 $stmt = $pdo->prepare("
     SELECT p.*, d.nama_divisi, pk.nama_periode, pk.angkatan, pk.tahun_mulai, pk.tahun_selesai
@@ -75,6 +131,7 @@ $stmtAbs = $pdo->prepare("
     LEFT JOIN absensi ab ON ab.id_anggota = a.id_anggota
         AND (ab.id_progja = :id_progja OR (:id_keg > 0 AND ab.id_kegiatan = :id_keg2))
     WHERE a.status_keanggotaan = 'Aktif'
+      AND LOWER(COALESCE(j.nama_jabatan, '')) != 'pembina'
     ORDER BY j.level_urutan ASC, a.nama_lengkap ASC
 ");
 $stmtAbs->execute([
@@ -110,6 +167,14 @@ foreach ($rekapAnggota as $row) {
 $totalAbsenTercatat = $jmlHadir + $jmlIzin + $jmlSakit + $jmlAlpa;
 $persenHadir = $totalAnggota > 0 ? round(($jmlHadir / $totalAnggota) * 100, 1) : 0;
 
+// Ambil Foto & Keterangan LPJ Program Kerja
+$stFotoLpj = $pdo->prepare("SELECT * FROM progja_dokumentasi_lpj WHERE id_progja = :id ORDER BY id_foto_lpj ASC");
+$stFotoLpj->execute([':id' => $idProgja]);
+$fotoLpjList = $stFotoLpj->fetchAll();
+$lpjSyaratStatus = ($progja['status'] === 'Terlaksana');
+$lpjSyaratFoto   = count($fotoLpjList) > 0;
+$lpjSiapUnduh    = $lpjSyaratStatus && $lpjSyaratFoto;
+
 include dirname(__DIR__, 2) . '/includes/header.php';
 ?>
 
@@ -124,9 +189,28 @@ include dirname(__DIR__, 2) . '/includes/header.php';
         <h2><?= e($progja['nama_progja']) ?></h2>
     </div>
     <div class="action-btns" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a href="proposal_pengajuan.php?id=<?= $idProgja ?>" class="btn btn-primary">
+            <i class="fa-solid fa-file-lines"></i>
+            <span>Proposal Pengajuan</span>
+        </a>
+        <?php if ($lpjSiapUnduh): ?>
+            <a href="proposal_lpj.php?id=<?= $idProgja ?>" class="btn btn-success">
+                <i class="fa-solid fa-file-circle-check"></i>
+                <span>Unduh LPJ Progja</span>
+            </a>
+            <a href="proposal_lpj.php?id=<?= $idProgja ?>&format=doc" class="btn btn-outline">
+                <i class="fa-solid fa-file-word"></i>
+                <span>LPJ (.doc)</span>
+            </a>
+        <?php else: ?>
+            <a href="#dokumentasi-lpj" class="btn btn-outline" style="border-color:rgba(245,158,11,0.5);color:#fbbf24;" title="Syarat LPJ: Status Terlaksana & minimal 1 foto + keterangan">
+                <i class="fa-solid fa-camera"></i>
+                <span>Lengkapi Syarat LPJ (<?= count($fotoLpjList) ?> Foto)</span>
+            </a>
+        <?php endif; ?>
         <button type="button" class="btn btn-outline" onclick="window.print()">
             <i class="fa-solid fa-print"></i>
-            <span>Cetak Laporan Proker</span>
+            <span>Cetak Rekap</span>
         </button>
         <a href="edit.php?id=<?= $idProgja ?>" class="btn btn-navy">
             <i class="fa-solid fa-pen-to-square"></i>
@@ -320,6 +404,86 @@ include dirname(__DIR__, 2) . '/includes/header.php';
         </a>
     </div>
 <?php endif; ?>
+
+<!-- DOKUMENTASI FOTO & KETERANGAN WAJIB UNTUK LPJ PROGJA -->
+<div id="dokumentasi-lpj" class="card no-print" style="margin-top:24px;margin-bottom:24px;">
+    <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+        <div>
+            <h3 class="card-title">
+                <i class="fa-solid fa-camera-retro" style="color:#38bdf8;"></i>
+                <span>Dokumentasi Foto &amp; Keterangan Wajib LPJ Program Kerja</span>
+            </h3>
+            <p class="card-subtitle">Syarat mengunduh Proposal/Laporan LPJ Program Kerja adalah status <strong>Terlaksana</strong> dan memiliki minimal <strong>1 foto + keterangan foto</strong>.</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <span class="badge <?= $lpjSyaratStatus ? 'badge-success' : 'badge-warning' ?>">
+                <?= $lpjSyaratStatus ? '✓ Status Terlaksana' : '⏳ Belum Terlaksana' ?>
+            </span>
+            <span class="badge <?= $lpjSyaratFoto ? 'badge-success' : 'badge-warning' ?>">
+                <?= $lpjSyaratFoto ? '✓ ' . count($fotoLpjList) . ' Foto LPJ Siap' : '⚠ Belum Ada Foto LPJ' ?>
+            </span>
+            <?php if ($lpjSiapUnduh): ?>
+                <a href="proposal_lpj.php?id=<?= $idProgja ?>" class="btn btn-sm btn-success">Buka / Unduh LPJ &rarr;</a>
+            <?php endif; ?>
+        </div>
+    </div>
+
+    <div class="card-body">
+        <form method="POST" action="detail.php?id=<?= $idProgja ?>" enctype="multipart/form-data" style="background:rgba(15,23,42,0.55);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:18px;margin-bottom:20px;">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="upload_foto_lpj">
+
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="foto_lpj">Pilih Foto Dokumentasi LPJ * (JPG / PNG / WEBP, Maks 5MB)</label>
+                    <input type="file" id="foto_lpj" name="foto_lpj" class="form-control" accept=".jpg,.jpeg,.png,.webp" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="keterangan_foto">Keterangan Foto Kegiatan *</label>
+                    <textarea id="keterangan_foto" name="keterangan_foto" class="form-control" rows="2" placeholder="Contoh: Pembukaan turnamen futsal oleh Pembina UKM Olahraga di GOR Polinela..." required></textarea>
+                </div>
+            </div>
+
+            <div class="action-btns" style="margin-top:10px;">
+                <button type="submit" class="btn btn-primary">
+                    <i class="fa-solid fa-cloud-arrow-up"></i>
+                    <span>Unggah Foto &amp; Keterangan LPJ</span>
+                </button>
+            </div>
+        </form>
+
+        <?php if (empty($fotoLpjList)): ?>
+            <div style="text-align:center;padding:24px;color:#94a3b8;border:1px dashed rgba(148,163,184,0.25);border-radius:10px;">
+                Belum ada foto dokumentasi LPJ yang diunggah untuk program kerja ini.
+            </div>
+        <?php else: ?>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(230px, 1fr));gap:16px;">
+                <?php foreach ($fotoLpjList as $fIdx => $fItem): ?>
+                    <div style="background:rgba(15,23,42,0.7);border:1px solid rgba(255,255,255,0.1);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;">
+                        <?php if (file_exists(ROOT_PATH . '/uploads/lpj_progja/' . $fItem['file_foto'])): ?>
+                            <img src="<?= BASE_URL ?>/uploads/lpj_progja/<?= e($fItem['file_foto']) ?>" alt="Foto LPJ <?= $fIdx + 1 ?>" style="width:100%;height:165px;object-fit:cover;background:#0f172a;">
+                        <?php endif; ?>
+                        <div style="padding:12px;flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+                            <div>
+                                <div style="font-size:11px;font-weight:700;color:#38bdf8;margin-bottom:4px;">FOTO LPJ #<?= $fIdx + 1 ?></div>
+                                <div style="font-size:13px;color:#e2e8f0;line-height:1.45;"><?= nl2br(e($fItem['keterangan_foto'])) ?></div>
+                            </div>
+                            <form method="POST" action="detail.php?id=<?= $idProgja ?>" style="margin:0;" onsubmit="return confirm('Hapus foto dokumentasi LPJ ini?')">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="action" value="delete_foto_lpj">
+                                <input type="hidden" name="id_foto_lpj" value="<?= (int)$fItem['id_foto_lpj'] ?>">
+                                <button type="submit" class="btn btn-sm btn-danger" style="width:100%;">
+                                    <i class="fa-solid fa-trash"></i> Hapus Foto
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+    </div>
+</div>
 
 <!-- REKAP KONTRIBUSI ANGGOTA PADA PROGRAM KERJA INI -->
 <div id="rekap" style="margin-top:24px;"></div>

@@ -105,7 +105,10 @@ if ($jenisLaporan === 'anggota') {
     $tipeAbs = $jenisLaporan === 'absensi_latihan' ? 'Latihan Rutin' : 'Program Kerja';
     $judulCetak = 'LAPORAN ABSENSI ' . strtoupper($tipeAbs) . ' UKM OLAHRAGA';
 
-    $where = ["ab.tipe_absensi = :tipe"];
+    $where = [
+        "ab.tipe_absensi = :tipe",
+        "LOWER(COALESCE(j.nama_jabatan, '')) != 'pembina'"
+    ];
     $params = [':tipe' => $tipeAbs];
 
     if ($idKegiatan > 0) {
@@ -128,6 +131,7 @@ if ($jenisLaporan === 'anggota') {
         INNER JOIN kegiatan k ON ab.id_kegiatan = k.id_kegiatan
         INNER JOIN anggota a ON ab.id_anggota = a.id_anggota
         LEFT JOIN divisi d ON a.id_divisi = d.id_divisi
+        LEFT JOIN jabatan j ON a.id_jabatan = j.id_jabatan
         {$wSql}
         ORDER BY k.tanggal DESC, a.nama_lengkap ASC
     ");
@@ -137,6 +141,57 @@ if ($jenisLaporan === 'anggota') {
 
 include dirname(__DIR__, 2) . '/includes/header.php';
 ?>
+
+<style>
+@media print {
+    .report-table {
+        table-layout: fixed !important;
+        width: 100% !important;
+    }
+    .report-table th:first-child,
+    .report-table td:first-child {
+        text-align: center !important;
+    }
+    /* 1. Data Anggota (9 kolom = 100%) */
+    .report-anggota th:nth-child(1), .report-anggota td:nth-child(1) { width: 4% !important; }
+    .report-anggota th:nth-child(2), .report-anggota td:nth-child(2) { width: 11% !important; }
+    .report-anggota th:nth-child(3), .report-anggota td:nth-child(3) { width: 10% !important; }
+    .report-anggota th:nth-child(4), .report-anggota td:nth-child(4) { width: 18% !important; }
+    .report-anggota th:nth-child(5), .report-anggota td:nth-child(5) { width: 13% !important; }
+    .report-anggota th:nth-child(6), .report-anggota td:nth-child(6) { width: 14% !important; }
+    .report-anggota th:nth-child(7), .report-anggota td:nth-child(7) { width: 7% !important; text-align: center !important; }
+    .report-anggota th:nth-child(8), .report-anggota td:nth-child(8) { width: 13% !important; }
+    .report-anggota th:nth-child(9), .report-anggota td:nth-child(9) { width: 10% !important; }
+    /* 2. Kegiatan (9 kolom = 100%) */
+    .report-kegiatan th:nth-child(1), .report-kegiatan td:nth-child(1) { width: 4% !important; }
+    .report-kegiatan th:nth-child(2), .report-kegiatan td:nth-child(2) { width: 10% !important; }
+    .report-kegiatan th:nth-child(3), .report-kegiatan td:nth-child(3) { width: 18% !important; }
+    .report-kegiatan th:nth-child(4), .report-kegiatan td:nth-child(4) { width: 11% !important; }
+    .report-kegiatan th:nth-child(5), .report-kegiatan td:nth-child(5) { width: 12% !important; }
+    .report-kegiatan th:nth-child(6), .report-kegiatan td:nth-child(6) { width: 11% !important; }
+    .report-kegiatan th:nth-child(7), .report-kegiatan td:nth-child(7) { width: 10% !important; }
+    .report-kegiatan th:nth-child(8), .report-kegiatan td:nth-child(8) { width: 15% !important; }
+    .report-kegiatan th:nth-child(9), .report-kegiatan td:nth-child(9) { width: 9% !important; }
+    /* 3. Prestasi (8 kolom = 100%) */
+    .report-prestasi th:nth-child(1), .report-prestasi td:nth-child(1) { width: 4% !important; }
+    .report-prestasi th:nth-child(2), .report-prestasi td:nth-child(2) { width: 18% !important; }
+    .report-prestasi th:nth-child(3), .report-prestasi td:nth-child(3) { width: 17% !important; }
+    .report-prestasi th:nth-child(4), .report-prestasi td:nth-child(4) { width: 12% !important; }
+    .report-prestasi th:nth-child(5), .report-prestasi td:nth-child(5) { width: 18% !important; }
+    .report-prestasi th:nth-child(6), .report-prestasi td:nth-child(6) { width: 10% !important; }
+    .report-prestasi th:nth-child(7), .report-prestasi td:nth-child(7) { width: 11% !important; }
+    .report-prestasi th:nth-child(8), .report-prestasi td:nth-child(8) { width: 10% !important; }
+    /* 4 & 5. Absensi Latihan / Proker (8 kolom = 100%) */
+    .report-absensi th:nth-child(1), .report-absensi td:nth-child(1) { width: 4% !important; }
+    .report-absensi th:nth-child(2), .report-absensi td:nth-child(2) { width: 11% !important; }
+    .report-absensi th:nth-child(3), .report-absensi td:nth-child(3) { width: 18% !important; }
+    .report-absensi th:nth-child(4), .report-absensi td:nth-child(4) { width: 10% !important; }
+    .report-absensi th:nth-child(5), .report-absensi td:nth-child(5) { width: 17% !important; }
+    .report-absensi th:nth-child(6), .report-absensi td:nth-child(6) { width: 12% !important; }
+    .report-absensi th:nth-child(7), .report-absensi td:nth-child(7) { width: 10% !important; }
+    .report-absensi th:nth-child(8), .report-absensi td:nth-child(8) { width: 18% !important; }
+}
+</style>
 
 <div class="page-header-bar no-print">
     <div>
@@ -157,7 +212,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
     <a href="?jenis=prestasi" class="btn <?= $jenisLaporan === 'prestasi' ? 'btn-navy' : 'btn-outline' ?>">3. Prestasi</a>
     <a href="?jenis=absensi_latihan" class="btn <?= $jenisLaporan === 'absensi_latihan' ? 'btn-navy' : 'btn-outline' ?>">4. Absensi Latihan Rutin</a>
     <a href="?jenis=absensi_proker" class="btn <?= $jenisLaporan === 'absensi_proker' ? 'btn-navy' : 'btn-outline' ?>">5. Absensi Program Kerja</a>
-    <a href="<?= BASE_URL ?>/admin/program_kerja/rekap_keseluruhan.php" class="btn btn-outline" style="border-color:#2563eb;color:#1d4ed8;font-weight:600;">⭐ 6. Rekap Program Kerja Angkatan 2024</a>
+    <a href="<?= BASE_URL ?>/admin/program_kerja/rekap_keseluruhan.php" class="btn btn-outline">6. Rekap Program Kerja Angkatan 2024</a>
 </div>
 
 <div class="card">
@@ -166,7 +221,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
         <div class="print-header">
             <h2 style="margin:0;font-size:18px;">UNIT KEGIATAN MAHASISWA (UKM) OLAHRAGA</h2>
             <h3 style="margin:4px 0;font-size:15px;"><?= e($judulCetak) ?></h3>
-            <p style="margin:0;font-size:12px;">Dicetak pada: <?= format_tanggal(date('Y-m-d'), true) ?> oleh <?= e($_SESSION['nama_lengkap'] ?? 'Administrator') ?></p>
+            <p style="margin:0;font-size:12px;">Dicetak pada: <?= format_tanggal(date('Y-m-d'), true) ?> oleh <?= e($_SESSION['nama_lengkap'] ?? 'Administrator') ?> &bull; Total Data: <?= count($rows) ?> baris</p>
         </div>
 
         <!-- Filter Parameter Laporan -->
@@ -225,7 +280,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
         <!-- Tabel Data Sesuai Jenis Laporan -->
         <div class="table-responsive">
             <?php if ($jenisLaporan === 'anggota'): ?>
-                <table class="table">
+                <table class="table report-table report-anggota">
                     <thead>
                         <tr>
                             <th>No</th>
@@ -252,7 +307,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                                     <td><?= e($r['nama_divisi'] ?? '-') ?></td>
                                     <td><?= e($r['nama_jabatan'] ?? '-') ?></td>
                                     <td><?= e((string)$r['angkatan']) ?></td>
-                                    <td><?= e($r['no_hp']) ?></td>
+                                    <td><?= has_valid_no_hp($r['no_hp'] ?? '') ? e($r['no_hp']) : '-' ?></td>
                                     <td><?= e($r['status_keanggotaan']) ?></td>
                                 </tr>
                             <?php endforeach; ?>
@@ -261,7 +316,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                 </table>
 
             <?php elseif ($jenisLaporan === 'kegiatan'): ?>
-                <table class="table">
+                <table class="table report-table report-kegiatan">
                     <thead>
                         <tr>
                             <th>No</th>
@@ -297,7 +352,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                 </table>
 
             <?php elseif ($jenisLaporan === 'prestasi'): ?>
-                <table class="table">
+                <table class="table report-table report-prestasi">
                     <thead>
                         <tr>
                             <th>No</th>
@@ -331,7 +386,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                 </table>
 
             <?php else: ?>
-                <table class="table">
+                <table class="table report-table report-absensi">
                     <thead>
                         <tr>
                             <th>No</th>

@@ -53,6 +53,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
 
             foreach ($statusMap as $idAnggota => $stKehadiran) {
                 $idAgt = (int)$idAnggota;
+                if ($idAgt <= 0 || is_pembina_anggota($pdo, $idAgt)) {
+                    continue;
+                }
                 $validSt = in_array($stKehadiran, ['Hadir', 'Izin', 'Sakit', 'Alpa'], true) ? $stKehadiran : 'Hadir';
                 $ket = trim($ketMap[$idAgt] ?? '');
 
@@ -114,7 +117,7 @@ if ($paramProgja > 0) {
 // Ambil seluruh kegiatan bertipe 'Program Kerja' dan sambungkan dengan data proker
 $prokerList = $pdo->query("
     SELECT k.*, p.id_progja, p.status AS status_progja, p.kode_progja,
-           (SELECT COUNT(*) FROM absensi a WHERE a.id_kegiatan = k.id_kegiatan) AS total_tercatat
+           (SELECT COUNT(*) FROM absensi a JOIN anggota ag ON a.id_anggota = ag.id_anggota LEFT JOIN jabatan j ON ag.id_jabatan = j.id_jabatan WHERE a.id_kegiatan = k.id_kegiatan AND LOWER(COALESCE(j.nama_jabatan, '')) != 'pembina') AS total_tercatat
     FROM kegiatan k
     LEFT JOIN program_kerja p ON p.id_kegiatan = k.id_kegiatan
     WHERE k.jenis_kegiatan = 'Program Kerja'
@@ -155,6 +158,7 @@ if ($selectedProker) {
         LEFT JOIN jabatan j ON a.id_jabatan = j.id_jabatan
         LEFT JOIN absensi ab ON ab.id_anggota = a.id_anggota AND ab.id_kegiatan = :keg
         WHERE a.status_keanggotaan = 'Aktif'
+          AND LOWER(COALESCE(j.nama_jabatan, '')) != 'pembina'
         ORDER BY j.level_urutan ASC, a.nama_lengkap ASC
     ");
     $stmtAgt->execute([':keg' => $selectedId]);

@@ -11,6 +11,13 @@ $logoUrl = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
 $namaUser = $_SESSION['nama_lengkap'] ?? 'Pengguna';
 $inisial = strtoupper(substr($namaUser, 0, 1));
 $divisiUser = $_SESSION['nama_divisi'] ?? ($role === 'admin' ? 'Pengurus Inti' : 'Anggota UKM');
+$unreadSptCount = 0;
+if ($role !== 'admin' && function_exists('hitung_notifikasi_spt_belum_dibaca')) {
+    $__pdoSb = (isset($pdo) && $pdo instanceof PDO) ? $pdo : (function_exists('getDBConnection') ? getDBConnection() : null);
+    if ($__pdoSb) {
+        $unreadSptCount = hitung_notifikasi_spt_belum_dibaca($__pdoSb, (int)($_SESSION['id_anggota'] ?? 0));
+    }
+}
 ?>
 <aside class="app-sidebar" id="appSidebar">
     <div class="sidebar-brand">
@@ -136,6 +143,15 @@ $divisiUser = $_SESSION['nama_divisi'] ?? ($role === 'admin' ? 'Pengurus Inti' :
                     <a href="<?= $baseUrl ?>/anggota/profil.php" class="sidebar-link <?= $activeMenu === 'profil' ? 'active' : '' ?>">
                         <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                         <span>Profil Atlet Saya</span>
+                    </a>
+                </li>
+                <li class="sidebar-item">
+                    <a href="<?= $baseUrl ?>/anggota/notifikasi_spt.php" class="sidebar-link <?= $activeMenu === 'notifikasi_spt' ? 'active' : '' ?>">
+                        <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                        <span style="flex:1;">Notifikasi SPT</span>
+                        <?php if ($unreadSptCount > 0): ?>
+                            <span style="background:#ef4444;color:#ffffff;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;line-height:1.2;"><?= $unreadSptCount ?></span>
+                        <?php endif; ?>
                     </a>
                 </li>
                 <li class="sidebar-item">

@@ -3,7 +3,7 @@
 -- Sistem Informasi Manajemen UKM Olahraga Politeknik Negeri Lampung
 -- ============================================================================
 
-USE `ukm_olahraga`;
+USE `sim_ukm_olahraga`;
 
 -- 1. Buat Tabel Periode Kepengurusan (jika belum ada)
 CREATE TABLE IF NOT EXISTS `periode_kepengurusan` (

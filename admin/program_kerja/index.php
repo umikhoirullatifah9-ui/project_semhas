@@ -10,8 +10,8 @@ require_admin();
 $pageTitle  = 'Program Kerja Kepengurusan Angkatan 2024';
 $activeMenu = 'progja';
 
-// Ambil Data Periode Kepengurusan Aktif (Angkatan 2024)
-$stmtPeriode = $pdo->query("SELECT * FROM periode_kepengurusan WHERE angkatan = '2024' ORDER BY id_periode DESC LIMIT 1");
+// Ambil Data Periode Kepengurusan Aktif
+$stmtPeriode = $pdo->query("SELECT * FROM periode_kepengurusan ORDER BY (status = 'Aktif') DESC, id_periode DESC LIMIT 1");
 $periodeAktif = $stmtPeriode->fetch();
 if (!$periodeAktif) {
     // Fallback jika belum ada
@@ -105,8 +105,9 @@ $whereSql = 'WHERE ' . implode(' AND ', $where);
 // Ambil Daftar Program Kerja
 $stmtList = $pdo->prepare("
     SELECT p.*, d.nama_divisi,
-           (SELECT COUNT(*) FROM absensi ab WHERE (ab.id_progja = p.id_progja OR (p.id_kegiatan IS NOT NULL AND ab.id_kegiatan = p.id_kegiatan))) AS total_absensi,
-           (SELECT COUNT(*) FROM absensi ab WHERE (ab.id_progja = p.id_progja OR (p.id_kegiatan IS NOT NULL AND ab.id_kegiatan = p.id_kegiatan)) AND ab.status_kehadiran = 'Hadir') AS total_hadir
+           (SELECT COUNT(*) FROM absensi ab JOIN anggota ag ON ab.id_anggota = ag.id_anggota LEFT JOIN jabatan j ON ag.id_jabatan = j.id_jabatan WHERE (ab.id_progja = p.id_progja OR (p.id_kegiatan IS NOT NULL AND ab.id_kegiatan = p.id_kegiatan)) AND LOWER(COALESCE(j.nama_jabatan, '')) != 'pembina') AS total_absensi,
+           (SELECT COUNT(*) FROM absensi ab JOIN anggota ag ON ab.id_anggota = ag.id_anggota LEFT JOIN jabatan j ON ag.id_jabatan = j.id_jabatan WHERE (ab.id_progja = p.id_progja OR (p.id_kegiatan IS NOT NULL AND ab.id_kegiatan = p.id_kegiatan)) AND ab.status_kehadiran = 'Hadir' AND LOWER(COALESCE(j.nama_jabatan, '')) != 'pembina') AS total_hadir,
+           (SELECT COUNT(*) FROM progja_dokumentasi_lpj fl WHERE fl.id_progja = p.id_progja AND TRIM(COALESCE(fl.keterangan_foto, '')) != '') AS total_foto_lpj
     FROM program_kerja p
     LEFT JOIN divisi d ON p.id_divisi = d.id_divisi
     {$whereSql}
@@ -672,6 +673,10 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                 <i class="fa-solid fa-plus"></i>
                 <span>Tambah Program Kerja</span>
             </a>
+            <a href="lpj_periode.php?id_periode=<?= (int)$periodeAktif['id_periode'] ?>" class="btn btn-success">
+                <i class="fa-solid fa-file-contract"></i>
+                <span>LPJ Akhir Periode</span>
+            </a>
             <a href="rekap_keseluruhan.php" class="btn btn-outline" style="background:rgba(255,255,255,0.08);color:#ffffff;border-color:rgba(255,255,255,0.22);">
                 <i class="fa-solid fa-chart-pie"></i>
                 <span>Rekap &amp; Kontribusi Anggota</span>
@@ -906,6 +911,21 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                                             <i class="fa-solid fa-circle-info"></i>
                                             <span>Detail</span>
                                         </a>
+                                        <a href="proposal_pengajuan.php?id=<?= (int)$row['id_progja'] ?>" class="proker-dropdown-item" role="menuitem">
+                                            <i class="fa-solid fa-file-lines"></i>
+                                            <span>Proposal Pengajuan</span>
+                                        </a>
+                                        <?php if ($st === 'Terlaksana' && (int)$row['total_foto_lpj'] > 0): ?>
+                                            <a href="proposal_lpj.php?id=<?= (int)$row['id_progja'] ?>" class="proker-dropdown-item" role="menuitem">
+                                                <i class="fa-solid fa-file-circle-check"></i>
+                                                <span>LPJ Progja (<?= (int)$row['total_foto_lpj'] ?> Foto)</span>
+                                            </a>
+                                        <?php elseif ($st === 'Terlaksana'): ?>
+                                            <a href="detail.php?id=<?= (int)$row['id_progja'] ?>#dokumentasi-lpj" class="proker-dropdown-item" role="menuitem">
+                                                <i class="fa-solid fa-camera"></i>
+                                                <span>Upload Foto LPJ</span>
+                                            </a>
+                                        <?php endif; ?>
                                         <a href="edit.php?id=<?= (int)$row['id_progja'] ?>" class="proker-dropdown-item" role="menuitem">
                                             <i class="fa-solid fa-pen"></i>
                                             <span>Edit</span>

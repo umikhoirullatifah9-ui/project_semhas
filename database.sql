@@ -1,11 +1,15 @@
 -- ============================================================================
--- DATABASE: ukm_olahraga
+-- DATABASE: sim_ukm_olahraga
 -- Sistem Informasi Manajemen UKM Olahraga Berbasis Web (PHP Native + MySQL)
+--
+-- PERHATIAN: Baris "DROP DATABASE IF EXISTS `ukm_olahraga`" sudah dihapus agar
+-- impor file ini tidak pernah menghapus database yang sudah berisi data.
+-- Untuk instalasi/pembaruan yang aman (bisa dijalankan ulang), gunakan:
+--   database/migrations/001_create_sim_ukm_olahraga.sql
 -- ============================================================================
 
-DROP DATABASE IF EXISTS `ukm_olahraga`;
-CREATE DATABASE `ukm_olahraga` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE `ukm_olahraga`;
+CREATE DATABASE IF NOT EXISTS `sim_ukm_olahraga` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE `sim_ukm_olahraga`;
 
 -- ----------------------------------------------------------------------------
 -- 1. Tabel: divisi

@@ -16,21 +16,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'create') {
         $username     = trim($_POST['username'] ?? '');
-        $email        = trim($_POST['email'] ?? '');
         $password     = $_POST['password'] ?? '';
         $nama_lengkap = trim($_POST['nama_lengkap'] ?? '');
         $role         = in_array($_POST['role'] ?? '', ['admin', 'anggota'], true) ? $_POST['role'] : 'anggota';
         $id_anggota   = !empty($_POST['id_anggota']) ? (int)$_POST['id_anggota'] : null;
         $status_akun  = in_array($_POST['status_akun'] ?? '', ['Aktif', 'Non-Aktif'], true) ? $_POST['status_akun'] : 'Aktif';
 
-        if ($username === '' || $email === '' || $password === '' || $nama_lengkap === '') {
-            set_flash('danger', 'Username, Email, Password, dan Nama Lengkap wajib diisi.');
+        if ($username === '' || $password === '' || $nama_lengkap === '') {
+            set_flash('danger', 'Username, Password, dan Nama Lengkap wajib diisi.');
         } else {
-            $cek = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username = :u OR email = :e");
-            $cek->execute([':u' => $username, ':e' => $email]);
+            $cek = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username = :u");
+            $cek->execute([':u' => $username]);
             if ((int)$cek->fetchColumn() > 0) {
-                set_flash('danger', 'Username atau Email sudah terdaftar.');
+                set_flash('danger', 'Username sudah terdaftar.');
             } else {
+                // Generate email internal unik untuk kompatibilitas skema DB
+                $slug = strtolower((string)preg_replace('/[^a-zA-Z0-9]+/', '.', $username));
+                $slug = trim(substr($slug, 0, 45), '.') ?: 'user';
+                $email = $slug . '.' . date('His') . '@polinela.ac.id';
+                $chkEm = $pdo->prepare("SELECT COUNT(*) FROM users WHERE email = :e");
+                $seqEm = 1;
+                while (true) {
+                    $chkEm->execute([':e' => $email]);
+                    if ((int)$chkEm->fetchColumn() === 0) break;
+                    $email = $slug . '.' . date('His') . '.' . $seqEm . '@polinela.ac.id';
+                    $seqEm++;
+                }
+
                 $hash = password_hash($password, PASSWORD_BCRYPT);
                 $stmt = $pdo->prepare("
                     INSERT INTO users (username, email, password, nama_lengkap, role, id_anggota, status_akun)
@@ -55,33 +67,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'update') {
         $id_user      = (int)($_POST['id_user'] ?? 0);
         $username     = trim($_POST['username'] ?? '');
-        $email        = trim($_POST['email'] ?? '');
         $password     = $_POST['password'] ?? '';
         $nama_lengkap = trim($_POST['nama_lengkap'] ?? '');
         $role         = in_array($_POST['role'] ?? '', ['admin', 'anggota'], true) ? $_POST['role'] : 'anggota';
         $id_anggota   = !empty($_POST['id_anggota']) ? (int)$_POST['id_anggota'] : null;
         $status_akun  = in_array($_POST['status_akun'] ?? '', ['Aktif', 'Non-Aktif'], true) ? $_POST['status_akun'] : 'Aktif';
 
-        if ($id_user > 0 && $username !== '' && $email !== '') {
+        if ($id_user > 0 && $username !== '') {
             if ($password !== '') {
                 $hash = password_hash($password, PASSWORD_BCRYPT);
                 $upd = $pdo->prepare("
                     UPDATE users
-                    SET username = :u, email = :e, password = :p, nama_lengkap = :nama, role = :role, id_anggota = :agt, status_akun = :st
+                    SET username = :u, password = :p, nama_lengkap = :nama, role = :role, id_anggota = :agt, status_akun = :st
                     WHERE id_user = :id
                 ");
                 $upd->execute([
-                    ':u' => $username, ':e' => $email, ':p' => $hash, ':nama' => $nama_lengkap,
+                    ':u' => $username, ':p' => $hash, ':nama' => $nama_lengkap,
                     ':role' => $role, ':agt' => $id_anggota, ':st' => $status_akun, ':id' => $id_user
                 ]);
             } else {
                 $upd = $pdo->prepare("
                     UPDATE users
-                    SET username = :u, email = :e, nama_lengkap = :nama, role = :role, id_anggota = :agt, status_akun = :st
+                    SET username = :u, nama_lengkap = :nama, role = :role, id_anggota = :agt, status_akun = :st
                     WHERE id_user = :id
                 ");
                 $upd->execute([
-                    ':u' => $username, ':e' => $email, ':nama' => $nama_lengkap,
+                    ':u' => $username, ':nama' => $nama_lengkap,
                     ':role' => $role, ':agt' => $id_anggota, ':st' => $status_akun, ':id' => $id_user
                 ]);
             }
@@ -112,7 +123,7 @@ if (!empty($_GET['edit'])) {
     $editRow = $st->fetch();
 }
 
-$anggotaOptions = $pdo->query("SELECT id_anggota, npm, nama_lengkap, email FROM anggota ORDER BY nama_lengkap ASC")->fetchAll();
+$anggotaOptions = $pdo->query("SELECT id_anggota, npm, nama_lengkap FROM anggota ORDER BY nama_lengkap ASC")->fetchAll();
 $usersList = $pdo->query("
     SELECT u.*, a.kode_anggota, a.npm, d.nama_divisi
     FROM users u
@@ -151,7 +162,6 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                         <?php foreach ($anggotaOptions as $ag): ?>
                             <option value="<?= (int)$ag['id_anggota'] ?>"
                                     data-nama="<?= e($ag['nama_lengkap']) ?>"
-                                    data-email="<?= e($ag['email']) ?>"
                                     <?= ((int)($editRow['id_anggota'] ?? 0) === (int)$ag['id_anggota']) ? 'selected' : '' ?>>
                                 <?= e($ag['nama_lengkap']) ?> (<?= e($ag['npm']) ?>)
                             </option>
@@ -167,11 +177,6 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                 <div class="form-group">
                     <label for="username">Username Login *</label>
                     <input type="text" id="username" name="username" class="form-control" value="<?= e($editRow['username'] ?? '') ?>" required>
-                </div>
-
-                <div class="form-group">
-                    <label for="email">Email Login *</label>
-                    <input type="email" id="email" name="email" class="form-control" value="<?= e($editRow['email'] ?? '') ?>" required>
                 </div>
 
                 <div class="form-group">
@@ -213,7 +218,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
             <table class="table">
                 <thead>
                     <tr>
-                        <th>Username &amp; Email</th>
+                        <th>Username</th>
                         <th>Nama Lengkap &amp; Divisi</th>
                         <th>Role</th>
                         <th>Status</th>
@@ -226,7 +231,6 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                         <tr>
                             <td>
                                 <strong><?= e($u['username']) ?></strong>
-                                <div style="font-size:12px;color:#64748b;"><?= e($u['email']) ?></div>
                             </td>
                             <td>
                                 <strong><?= e($u['nama_lengkap']) ?></strong>
@@ -268,9 +272,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
 function autoFillFromAnggota(sel) {
     const opt = sel.options[sel.selectedIndex];
     const nama = opt.getAttribute('data-nama');
-    const email = opt.getAttribute('data-email');
     if (nama) document.getElementById('nama_lengkap').value = nama;
-    if (email) document.getElementById('email').value = email;
 }
 </script>
 

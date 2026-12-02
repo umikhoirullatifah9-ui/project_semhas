@@ -25,13 +25,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $no_surat     = trim($_POST['no_surat'] ?? '');
     $npm          = trim($_POST['npm'] ?? '');
     $nama_lengkap = trim($_POST['nama_lengkap'] ?? '');
+    $prodi        = trim($_POST['prodi'] ?? '');
     $jenis_kelamin = in_array($_POST['jenis_kelamin'] ?? '', ['L', 'P'], true) ? $_POST['jenis_kelamin'] : null;
     $sebutan      = trim($_POST['sebutan'] ?? '');
     if ($sebutan === '' && $jenis_kelamin !== null) {
-        $sebutan = $jenis_kelamin === 'L' ? 'Saudara' : 'Saudari';
+        $sebutan = $jenis_kelamin;
     }
-    $email        = trim($_POST['email'] ?? '');
-    $no_hp        = trim($_POST['no_hp'] ?? '') ?: '-';
+    $rawNoHp      = trim($_POST['no_hp'] ?? '');
+    if ($rawNoHp === '' || $rawNoHp === '-') {
+        $no_hp = '-';
+    } else {
+        $hpRes = normalize_no_hp($rawNoHp);
+        if (!$hpRes['valid']) {
+            $errors[] = $hpRes['message'];
+            $no_hp = $rawNoHp;
+        } else {
+            $no_hp = $hpRes['value'];
+        }
+    }
     $id_divisi    = !empty($_POST['id_divisi']) ? (int)$_POST['id_divisi'] : null;
     $id_jabatan   = !empty($_POST['id_jabatan']) ? (int)$_POST['id_jabatan'] : null;
     $spt          = ($_POST['spt'] ?? '') !== '' ? (int)$_POST['spt'] : null;
@@ -42,15 +53,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $username_akun = trim($_POST['username_akun'] ?? '');
     $password_akun = $_POST['password_akun'] ?? 'anggota123';
 
-    if ($npm === '' || $nama_lengkap === '' || $email === '') {
-        $errors[] = 'Nama lengkap, NPM, dan Email wajib diisi.';
+    if ($npm === '' || $nama_lengkap === '') {
+        $errors[] = 'Nama lengkap dan NPM wajib diisi.';
     }
 
-    // Cek duplikasi NPM / Email / Kode Anggota
-    $cek = $pdo->prepare("SELECT COUNT(*) FROM anggota WHERE npm = :npm OR email = :email OR kode_anggota = :kode");
-    $cek->execute([':npm' => $npm, ':email' => $email, ':kode' => $kode_anggota]);
+    // Cek duplikasi NPM / Kode Anggota
+    $cek = $pdo->prepare("SELECT COUNT(*) FROM anggota WHERE npm = :npm OR kode_anggota = :kode");
+    $cek->execute([':npm' => $npm, ':kode' => $kode_anggota]);
     if ((int)$cek->fetchColumn() > 0) {
-        $errors[] = 'NPM, Email, atau Kode Anggota sudah terdaftar pada sistem.';
+        $errors[] = 'NPM atau Kode Anggota sudah terdaftar pada sistem.';
     }
 
     $fotoFilename = null;
@@ -64,15 +75,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (empty($errors)) {
+        // Generate email internal unik (karena kolom email NOT NULL UNIQUE di skema DB)
+        $slugEmail = strtolower((string)preg_replace('/[^a-zA-Z0-9]+/', '.', $nama_lengkap));
+        $slugEmail = trim(substr($slugEmail, 0, 45), '.') ?: 'anggota';
+        $npmSuffix = preg_replace('/[^a-zA-Z0-9]/', '', $npm) ?: date('YmdHis');
+        $email = $slugEmail . '.' . $npmSuffix . '@polinela.ac.id';
+        $chkEmail = $pdo->prepare("SELECT (SELECT COUNT(*) FROM anggota WHERE email = :e1) + (SELECT COUNT(*) FROM users WHERE email = :e2)");
+        $emailSeq = 1;
+        while (true) {
+            $chkEmail->execute([':e1' => $email, ':e2' => $email]);
+            if ((int)$chkEmail->fetchColumn() === 0) {
+                break;
+            }
+            $email = $slugEmail . '.' . $npmSuffix . '.' . $emailSeq . '@polinela.ac.id';
+            $emailSeq++;
+        }
+
         $stmt = $pdo->prepare("
-            INSERT INTO anggota (kode_anggota, no_surat, npm, nama_lengkap, jenis_kelamin, sebutan, email, no_hp, id_divisi, id_jabatan, spt, angkatan, alamat, foto_profil, status_keanggotaan)
-            VALUES (:kode, :no_surat, :npm, :nama, :jk, :sebutan, :email, :hp, :divisi, :jabatan, :spt, :angkatan, :alamat, :foto, :status)
+            INSERT INTO anggota (kode_anggota, no_surat, npm, nama_lengkap, prodi, jenis_kelamin, sebutan, email, no_hp, id_divisi, id_jabatan, spt, angkatan, alamat, foto_profil, status_keanggotaan)
+            VALUES (:kode, :no_surat, :npm, :nama, :prodi, :jk, :sebutan, :email, :hp, :divisi, :jabatan, :spt, :angkatan, :alamat, :foto, :status)
         ");
         $stmt->execute([
             ':kode'     => $kode_anggota,
             ':no_surat' => $no_surat !== '' ? $no_surat : null,
             ':npm'      => $npm,
             ':nama'     => $nama_lengkap,
+            ':prodi'    => $prodi !== '' ? $prodi : null,
             ':jk'       => $jenis_kelamin,
             ':sebutan'  => $sebutan !== '' ? $sebutan : null,
             ':email'    => $email,
@@ -87,6 +115,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ]);
 
         $newIdAnggota = (int)$pdo->lastInsertId();
+
+        // Catat notifikasi SPT otomatis bila anggota baru langsung ditetapkan tingkat SPT-nya
+        if ($spt !== null) {
+            buat_notifikasi_spt($pdo, $newIdAnggota, null, $spt, null, $no_surat !== '' ? $no_surat : null);
+        }
 
         // Jika dicentang buat akun login anggota
         if ($buat_akun) {
@@ -188,18 +221,18 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                 </div>
 
                 <div class="form-group">
-                    <label for="email">Alamat Email *</label>
-                    <input type="email" id="email" name="email" class="form-control" placeholder="nama@kampus.ac.id" value="<?= e($_POST['email'] ?? '') ?>" required>
+                    <label for="prodi">Program Studi (Opsional)</label>
+                    <input type="text" id="prodi" name="prodi" class="form-control" placeholder="Contoh: Teknologi Rekayasa Perangkat Lunak" value="<?= e($_POST['prodi'] ?? '') ?>">
                 </div>
 
                 <div class="form-group">
                     <label for="no_hp">Nomor HP / WhatsApp (Opsional)</label>
-                    <input type="text" id="no_hp" name="no_hp" class="form-control" placeholder="Contoh: 081234567890" value="<?= e($_POST['no_hp'] ?? '') ?>">
+                    <input type="tel" inputmode="tel" maxlength="20" id="no_hp" name="no_hp" class="form-control" placeholder="Contoh: 081234567890" value="<?= e($_POST['no_hp'] ?? '') ?>">
                 </div>
 
                 <div class="form-group">
                     <label for="jenis_kelamin">Jenis Kelamin</label>
-                    <select id="jenis_kelamin" name="jenis_kelamin" class="form-control" onchange="document.getElementById('sebutan').value = this.value === 'P' ? 'Saudari' : (this.value === 'L' ? 'Saudara' : '')">
+                    <select id="jenis_kelamin" name="jenis_kelamin" class="form-control" onchange="document.getElementById('sebutan').value = this.value">
                         <option value="">-- Pilih --</option>
                         <option value="L" <?= ($_POST['jenis_kelamin'] ?? '') === 'L' ? 'selected' : '' ?>>L (Laki-laki)</option>
                         <option value="P" <?= ($_POST['jenis_kelamin'] ?? '') === 'P' ? 'selected' : '' ?>>P (Perempuan)</option>
@@ -208,7 +241,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
 
                 <div class="form-group">
                     <label for="sebutan">Sebutan</label>
-                    <input type="text" id="sebutan" name="sebutan" class="form-control" placeholder="Saudara / Saudari" value="<?= e($_POST['sebutan'] ?? '') ?>">
+                    <input type="text" id="sebutan" name="sebutan" class="form-control" placeholder="L / P" value="<?= e($_POST['sebutan'] ?? '') ?>">
                 </div>
 
                 <div class="form-group">

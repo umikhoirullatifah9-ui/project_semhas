@@ -10,9 +10,21 @@ if (session_status() === PHP_SESSION_NONE) {
 
 date_default_timezone_set('Asia/Jakarta');
 
-// Deteksi Base URL secara otomatis agar fleksibel dijalankan di XAMPP (localhost/ukm-olahraga atau ukm_olahraga) maupun Built-in Server
+// Deteksi Base URL secara otomatis agar fleksibel dijalankan di XAMPP (localhost/<nama-folder-apa-pun>) maupun Built-in Server
+// 1) Utama: hitung dari posisi folder project relatif terhadap DOCUMENT_ROOT (mis. /project-semhas-main)
+$__docRoot     = realpath($_SERVER['DOCUMENT_ROOT'] ?? '') ?: '';
+$__projectRoot = realpath(dirname(__DIR__)) ?: '';
+$__detectedBase = null;
+if ($__docRoot !== '' && $__projectRoot !== '' && stripos($__projectRoot, $__docRoot) === 0) {
+    $__detectedBase = rtrim(str_replace('\\', '/', substr($__projectRoot, strlen($__docRoot))), '/');
+}
+unset($__docRoot, $__projectRoot);
+
+// 2) Cadangan: pola lama berdasarkan SCRIPT_NAME
 $scriptName = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
-if (preg_match('#^/(ukm[-_]olahraga)#i', $scriptName, $matches)) {
+if ($__detectedBase !== null) {
+    define('BASE_URL', $__detectedBase);
+} elseif (preg_match('#^/(ukm[-_]olahraga)#i', $scriptName, $matches)) {
     define('BASE_URL', '/' . $matches[1]);
 } elseif (strpos($scriptName, '/ukm-olahraga') !== false) {
     define('BASE_URL', '/ukm-olahraga');
@@ -27,7 +39,10 @@ define('ROOT_PATH', dirname(__DIR__));
 // Konfigurasi Koneksi MySQL (XAMPP Default)
 define('DB_HOST', '127.0.0.1');
 define('DB_PORT', '3306');
-define('DB_NAME', 'ukm_olahraga');
+// Catatan: database `ukm_olahraga` di XAMPP berisi skema aplikasi lain (htdocs/ukm-olahraga),
+// sehingga project ini memakai database tersendiri yang skemanya sesuai dengan kode PHP.
+// Lihat database/migrations/001_create_sim_ukm_olahraga.sql
+define('DB_NAME', 'sim_ukm_olahraga');
 define('DB_USER', 'root');
 define('DB_PASS', '');
 
@@ -131,8 +146,11 @@ function getDBConnection(): PDO
                     $pdo->exec("UPDATE `absensi` SET `id_progja` = 1 WHERE `id_kegiatan` = 4");
                 }
 
-                // Pastikan kolom SPT & identitas surat tersedia pada tabel anggota
+                // Pastikan kolom SPT, Prodi & identitas surat tersedia pada tabel anggota
                 $anggotaCols = $pdo->query("SHOW COLUMNS FROM `anggota`")->fetchAll(PDO::FETCH_COLUMN);
+                if (!in_array('prodi', $anggotaCols, true)) {
+                    $pdo->exec("ALTER TABLE `anggota` ADD COLUMN `prodi` VARCHAR(120) NULL AFTER `nama_lengkap`");
+                }
                 if (!in_array('no_surat', $anggotaCols, true)) {
                     $pdo->exec("ALTER TABLE `anggota` ADD COLUMN `no_surat` VARCHAR(60) NULL AFTER `kode_anggota`");
                 }
@@ -144,6 +162,73 @@ function getDBConnection(): PDO
                 }
                 if (!in_array('spt', $anggotaCols, true)) {
                     $pdo->exec("ALTER TABLE `anggota` ADD COLUMN `spt` TINYINT UNSIGNED NULL AFTER `id_jabatan`, ADD INDEX `idx_anggota_spt` (`spt`)");
+                }
+
+                // Pastikan tabel struktur_jabatan_periode tersedia untuk lembar struktural per periode
+                $checkStruktur = $pdo->query("SHOW TABLES LIKE 'struktur_jabatan_periode'");
+                if ($checkStruktur && $checkStruktur->rowCount() === 0) {
+                    $pdo->exec("
+                        CREATE TABLE IF NOT EXISTS `struktur_jabatan_periode` (
+                          `id_struktur` INT AUTO_INCREMENT PRIMARY KEY,
+                          `id_periode` INT NOT NULL,
+                          `id_jabatan` INT NOT NULL,
+                          `id_anggota` INT NOT NULL,
+                          `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                          CONSTRAINT `fk_struktur_periode` FOREIGN KEY (`id_periode`) REFERENCES `periode_kepengurusan`(`id_periode`) ON DELETE CASCADE ON UPDATE CASCADE,
+                          CONSTRAINT `fk_struktur_jabatan` FOREIGN KEY (`id_jabatan`) REFERENCES `jabatan`(`id_jabatan`) ON DELETE RESTRICT ON UPDATE CASCADE,
+                          CONSTRAINT `fk_struktur_anggota` FOREIGN KEY (`id_anggota`) REFERENCES `anggota`(`id_anggota`) ON DELETE CASCADE ON UPDATE CASCADE,
+                          UNIQUE KEY `uk_struktur_periode_anggota` (`id_periode`, `id_anggota`),
+                          INDEX `idx_struktur_periode_jabatan` (`id_periode`, `id_jabatan`)
+                        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+                        INSERT IGNORE INTO `struktur_jabatan_periode` (`id_periode`, `id_jabatan`, `id_anggota`)
+                        SELECT
+                          COALESCE(
+                            (SELECT `id_periode` FROM `periode_kepengurusan` WHERE `status` = 'Aktif' ORDER BY `id_periode` DESC LIMIT 1),
+                            (SELECT `id_periode` FROM `periode_kepengurusan` ORDER BY `id_periode` ASC LIMIT 1)
+                          ),
+                          a.`id_jabatan`,
+                          a.`id_anggota`
+                        FROM `anggota` a
+                        WHERE a.`id_jabatan` IS NOT NULL;
+                    ");
+                }
+
+                // Pastikan tabel notifikasi_spt tersedia untuk notifikasi status & pengumuman SPT anggota
+                $checkNotifSpt = $pdo->query("SHOW TABLES LIKE 'notifikasi_spt'");
+                if ($checkNotifSpt && $checkNotifSpt->rowCount() === 0) {
+                    $pdo->exec("
+                        CREATE TABLE IF NOT EXISTS `notifikasi_spt` (
+                          `id_notif` INT AUTO_INCREMENT PRIMARY KEY,
+                          `id_anggota` INT NOT NULL,
+                          `spt_sebelumnya` TINYINT UNSIGNED NULL,
+                          `spt_baru` TINYINT UNSIGNED NULL,
+                          `no_surat` VARCHAR(60) NULL,
+                          `judul` VARCHAR(160) NOT NULL,
+                          `pesan` TEXT NOT NULL,
+                          `is_read` TINYINT(1) NOT NULL DEFAULT 0,
+                          `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                          CONSTRAINT `fk_notif_spt_anggota` FOREIGN KEY (`id_anggota`) REFERENCES `anggota`(`id_anggota`) ON DELETE CASCADE ON UPDATE CASCADE,
+                          INDEX `idx_notif_spt_unread` (`id_anggota`, `is_read`, `created_at`)
+                        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+                    ");
+                }
+
+                // Pastikan tabel progja_dokumentasi_lpj tersedia untuk dokumentasi foto + keterangan wajib LPJ Program Kerja
+                $checkLpjFoto = $pdo->query("SHOW TABLES LIKE 'progja_dokumentasi_lpj'");
+                if ($checkLpjFoto && $checkLpjFoto->rowCount() === 0) {
+                    $pdo->exec("
+                        CREATE TABLE IF NOT EXISTS `progja_dokumentasi_lpj` (
+                          `id_foto_lpj` INT AUTO_INCREMENT PRIMARY KEY,
+                          `id_progja` INT NOT NULL,
+                          `file_foto` VARCHAR(255) NOT NULL,
+                          `keterangan_foto` TEXT NOT NULL,
+                          `uploaded_by` INT NULL,
+                          `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                          CONSTRAINT `fk_lpj_foto_progja` FOREIGN KEY (`id_progja`) REFERENCES `program_kerja`(`id_progja`) ON DELETE CASCADE ON UPDATE CASCADE,
+                          INDEX `idx_lpj_foto_progja` (`id_progja`)
+                        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+                    ");
                 }
             } catch (Exception $migEx) {
                 // Abaikan jika migrasi tabel gagal sementara
@@ -207,11 +292,13 @@ function getDBConnection(): PDO
 
         return $pdo;
     } catch (PDOException $e) {
-        // Jika error karena database 'ukm_olahraga' belum ada (SQLSTATE 42000 / 1049)
+        // Jika error karena database 'sim_ukm_olahraga' belum ada (SQLSTATE 42000 / 1049)
         if ($e->getCode() == 1049 || strpos($e->getMessage(), 'Unknown database') !== false) {
             try {
                 $initPdo = new PDO("mysql:host=" . DB_HOST . ";port=" . DB_PORT . ";charset=utf8mb4", DB_USER, DB_PASS, $options);
-                $sqlFile = ROOT_PATH . '/database.sql';
+                // Gunakan file migration yang aman (CREATE ... IF NOT EXISTS + INSERT IGNORE, tanpa DROP),
+                // BUKAN database.sql, agar tidak pernah menghapus database yang sudah ada.
+                $sqlFile = ROOT_PATH . '/database/migrations/001_create_sim_ukm_olahraga.sql';
                 if (file_exists($sqlFile)) {
                     $sql = file_get_contents($sqlFile);
                     $initPdo->exec($sql);
@@ -258,7 +345,7 @@ function renderDatabaseErrorPage(string $errorMsg): string
         <ol>
             <li>Buka aplikasi <strong>XAMPP Control Panel</strong>.</li>
             <li>Klik tombol <strong>Start</strong> pada modul <strong>Apache</strong> dan <strong>MySQL</strong>.</li>
-            <li>Database <code>ukm_olahraga</code> akan otomatis dibuat dari <code>database.sql</code> saat halaman ini dimuat ulang, atau Anda dapat mengimpor <code>database.sql</code> melalui <strong>phpMyAdmin</strong>.</li>
+            <li>Database <code>sim_ukm_olahraga</code> akan otomatis dibuat dari <code>database/migrations/001_create_sim_ukm_olahraga.sql</code> saat halaman ini dimuat ulang, atau Anda dapat mengimpor file tersebut melalui <strong>phpMyAdmin</strong>.</li>
         </ol>
         <a href="" class="btn">Muat Ulang Halaman</a>
     </div>
@@ -422,5 +509,157 @@ function upload_file(array $file, string $subFolder, array $allowedExts = ['jpg'
     }
 
     return ['status' => true, 'filename' => $newFilename, 'message' => 'File berhasil diunggah.'];
+}
+
+/**
+ * Mengecek apakah nomor HP anggota terisi dengan nilai yang valid (bukan kosong atau '-')
+ */
+function has_valid_no_hp(?string $noHp): bool
+{
+    $trimmed = trim((string)$noHp);
+    if ($trimmed === '' || $trimmed === '-') {
+        return false;
+    }
+    $digits = preg_replace('/[^0-9]/', '', $trimmed);
+    return strlen((string)$digits) >= 8;
+}
+
+/**
+ * Membersihkan, memvalidasi, dan menormalisasi format Nomor HP / WhatsApp Indonesia
+ */
+function normalize_no_hp(string $raw): array
+{
+    $trimmed = trim($raw);
+    if ($trimmed === '' || $trimmed === '-') {
+        return [
+            'valid'   => false,
+            'value'   => '',
+            'message' => 'Nomor HP / WhatsApp wajib diisi dengan nomor yang valid.'
+        ];
+    }
+
+    $clean = preg_replace('/[\s\-\.\(\)]+/', '', $trimmed);
+    if (!preg_match('/^\+?[0-9]{9,15}$/', (string)$clean)) {
+        return [
+            'valid'   => false,
+            'value'   => '',
+            'message' => 'Format Nomor HP / WhatsApp tidak valid. Gunakan 9–15 digit angka (contoh: 081234567890).'
+        ];
+    }
+
+    if (preg_match('/^\+?620?([0-9]{8,13})$/', (string)$clean, $m)) {
+        $clean = '0' . $m[1];
+    }
+
+    return [
+        'valid'   => true,
+        'value'   => (string)$clean,
+        'message' => ''
+    ];
+}
+
+/**
+ * Menghasilkan URL WhatsApp (wa.me) dari nomor HP yang valid
+ */
+function format_wa_url(?string $noHp): ?string
+{
+    if (!has_valid_no_hp($noHp)) {
+        return null;
+    }
+    $digits = preg_replace('/[^0-9]/', '', (string)$noHp);
+    if ($digits === '' || $digits === null) {
+        return null;
+    }
+    if (substr($digits, 0, 1) === '0') {
+        $digits = '62' . substr($digits, 1);
+    }
+    return 'https://wa.me/' . $digits;
+}
+
+/**
+ * Mencatat notifikasi SPT otomatis ke tabel notifikasi_spt saat status SPT / No. Surat berubah
+ */
+function buat_notifikasi_spt(PDO $pdo, int $idAnggota, ?int $sptLama, ?int $sptBaru, ?string $noSuratLama, ?string $noSuratBaru): bool
+{
+    $noLama = trim((string)$noSuratLama);
+    $noBaru = trim((string)$noSuratBaru);
+
+    if ($idAnggota <= 0 || ($sptLama === $sptBaru && $noLama === $noBaru)) {
+        return false;
+    }
+
+    if ($sptBaru === null) {
+        $judul = 'Status SPT Diperbarui';
+        $pesan = 'Status tingkatan SPT Anda saat ini disetel ulang (Belum SPT) oleh Pengurus/Admin UKM Olahraga.';
+    } elseif ($sptLama === null) {
+        $judul = 'Penetapan Status SPT ' . $sptBaru;
+        $pesan = 'Selamat! Anda telah ditetapkan ke tingkat SPT ' . $sptBaru . ($noBaru !== '' ? ' dengan No. Surat ' . $noBaru : '') . '.';
+    } elseif ($sptBaru > $sptLama) {
+        $judul = 'Kenaikan Tingkat ke SPT ' . $sptBaru;
+        $pesan = 'Selamat! Tingkat SPT Anda naik dari SPT ' . $sptLama . ' menjadi SPT ' . $sptBaru . ($noBaru !== '' ? ' (No. Surat: ' . $noBaru . ')' : '') . '.';
+    } elseif ($sptBaru < $sptLama) {
+        $judul = 'Penyesuaian Tingkat SPT ke SPT ' . $sptBaru;
+        $pesan = 'Tingkat SPT Anda disesuaikan dari SPT ' . $sptLama . ' menjadi SPT ' . $sptBaru . ($noBaru !== '' ? ' (No. Surat: ' . $noBaru . ')' : '') . '.';
+    } else {
+        $judul = 'Pembaruan No. Surat SPT ' . $sptBaru;
+        $pesan = 'Nomor Surat SPT ' . $sptBaru . ' Anda telah diperbarui' . ($noBaru !== '' ? ' menjadi ' . $noBaru : ' (dikosongkan)') . '.';
+    }
+
+    try {
+        $ins = $pdo->prepare("
+            INSERT INTO notifikasi_spt (id_anggota, spt_sebelumnya, spt_baru, no_surat, judul, pesan, is_read)
+            VALUES (:id_agt, :spt_lama, :spt_baru, :no_surat, :judul, :pesan, 0)
+        ");
+        $ins->execute([
+            ':id_agt'   => $idAnggota,
+            ':spt_lama' => $sptLama,
+            ':spt_baru' => $sptBaru,
+            ':no_surat' => $noBaru !== '' ? $noBaru : null,
+            ':judul'    => $judul,
+            ':pesan'    => $pesan,
+        ]);
+        return true;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
+/**
+ * Menghitung jumlah notifikasi SPT yang belum dibaca oleh anggota
+ */
+function hitung_notifikasi_spt_belum_dibaca(PDO $pdo, int $idAnggota): int
+{
+    if ($idAnggota <= 0) {
+        return 0;
+    }
+    try {
+        $st = $pdo->prepare("SELECT COUNT(*) FROM notifikasi_spt WHERE id_anggota = :id AND is_read = 0");
+        $st->execute([':id' => $idAnggota]);
+        return (int)$st->fetchColumn();
+    } catch (PDOException $e) {
+        return 0;
+    }
+}
+
+/**
+ * Mengecek apakah anggota memiliki jabatan Pembina (dikecualikan dari absensi)
+ */
+function is_pembina_anggota(PDO $pdo, int $idAnggota): bool
+{
+    if ($idAnggota <= 0) {
+        return false;
+    }
+    try {
+        $st = $pdo->prepare("
+            SELECT COUNT(*)
+            FROM anggota a
+            JOIN jabatan j ON a.id_jabatan = j.id_jabatan
+            WHERE a.id_anggota = :id AND LOWER(COALESCE(j.nama_jabatan, '')) = 'pembina'
+        ");
+        $st->execute([':id' => $idAnggota]);
+        return (int)$st->fetchColumn() > 0;
+    } catch (PDOException $e) {
+        return false;
+    }
 }
 

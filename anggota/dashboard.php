@@ -13,6 +13,18 @@ $pageTitle  = 'Dashboard Anggota';
 $activeMenu = 'dashboard';
 
 $idAnggota = (int)($_SESSION['id_anggota'] ?? 0);
+$idUser    = (int)($_SESSION['user_id'] ?? 0);
+
+// Fallback penautan id_anggota dari tabel users bila sesi belum menyimpannya
+if ($idAnggota <= 0 && $idUser > 0) {
+    $stUserAgt = $pdo->prepare("SELECT id_anggota FROM users WHERE id_user = :uid LIMIT 1");
+    $stUserAgt->execute([':uid' => $idUser]);
+    $linkedId = (int)$stUserAgt->fetchColumn();
+    if ($linkedId > 0) {
+        $idAnggota = $linkedId;
+        $_SESSION['id_anggota'] = $linkedId;
+    }
+}
 
 // Ambil data profil lengkap anggota
 $profil = null;
@@ -26,6 +38,22 @@ if ($idAnggota > 0) {
     ");
     $stP->execute([':id' => $idAnggota]);
     $profil = $stP->fetch();
+}
+
+// Notifikasi SPT belum dibaca terbaru untuk anggota
+$notifSptUnread = [];
+$notifSptUnreadTotal = 0;
+if ($idAnggota > 0) {
+    try {
+        $notifSptUnreadTotal = hitung_notifikasi_spt_belum_dibaca($pdo, $idAnggota);
+        if ($notifSptUnreadTotal > 0) {
+            $stNs = $pdo->prepare("SELECT * FROM notifikasi_spt WHERE id_anggota = :id AND is_read = 0 ORDER BY created_at DESC, id_notif DESC LIMIT 3");
+            $stNs->execute([':id' => $idAnggota]);
+            $notifSptUnread = $stNs->fetchAll();
+        }
+    } catch (PDOException $e) {
+        $notifSptUnread = [];
+    }
 }
 
 // Rekap kehadiran pribadi anggota
@@ -367,6 +395,26 @@ include dirname(__DIR__) . '/includes/header.php';
     </div>
 </div>
 
+<?php if ($notifSptUnreadTotal > 0 && !empty($notifSptUnread)): ?>
+<div class="alert alert-info" style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px;background:rgba(37,99,235,0.16);border:1px solid rgba(59,130,246,0.5);color:#e2e8f0;">
+    <div>
+        <strong><i class="fa-solid fa-bell" style="color:#fbbf24;"></i> <?= $notifSptUnreadTotal ?> Notifikasi SPT Baru: <?= e($notifSptUnread[0]['judul']) ?></strong>
+        <span style="display:block;font-size:13px;color:#cbd5e1;margin-top:2px;"><?= e($notifSptUnread[0]['pesan']) ?></span>
+    </div>
+    <a href="notifikasi_spt.php" class="btn btn-sm btn-primary">Buka Notifikasi SPT &rarr;</a>
+</div>
+<?php endif; ?>
+
+<?php if ($profil && !has_valid_no_hp($profil['no_hp'] ?? '')): ?>
+<div class="alert alert-warning" style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:20px;">
+    <div>
+        <strong><i class="fa-solid fa-triangle-exclamation"></i> Nomor HP / WhatsApp Anda belum diisi.</strong>
+        <span style="display:block;font-size:13px;margin-top:2px;">Lengkapi sekarang agar otomatis tersinkronisasi ke data Pengurus/Admin.</span>
+    </div>
+    <a href="profil.php#no_hp" class="btn btn-sm btn-primary">Lengkapi No. HP &rarr;</a>
+</div>
+<?php endif; ?>
+
 <!-- 2. 4-COLUMN STATISTIC METRIC CARDS -->
 <div class="metrics-row">
     <!-- Card 1: Kehadiran -->
@@ -572,8 +620,29 @@ include dirname(__DIR__) . '/includes/header.php';
                     <td><?= e($profil['nama_jabatan'] ?? 'Anggota Aktif') ?></td>
                 </tr>
                 <tr>
+                    <td>Tingkat SPT</td>
+                    <td>
+                        <?php if (!empty($profil['spt'])): ?>
+                            <?php $sptDashCls = (int)$profil['spt'] === 3 ? 'badge-success' : ((int)$profil['spt'] === 2 ? 'badge-info' : 'badge-warning'); ?>
+                            <span class="badge <?= $sptDashCls ?>">SPT <?= (int)$profil['spt'] ?></span>
+                        <?php else: ?>
+                            <span class="badge badge-secondary">Belum SPT</span>
+                        <?php endif; ?>
+                    </td>
+                </tr>
+                <tr>
                     <td>Angkatan</td>
                     <td><?= e((string)($profil['angkatan'] ?? '2024')) ?></td>
+                </tr>
+                <tr>
+                    <td>No. HP / WA</td>
+                    <td>
+                        <?php if (has_valid_no_hp($profil['no_hp'] ?? '')): ?>
+                            <strong><?= e($profil['no_hp']) ?></strong>
+                        <?php else: ?>
+                            <span class="badge badge-warning">Belum diisi</span>
+                        <?php endif; ?>
+                    </td>
                 </tr>
                 <tr>
                     <td>Status Akun</td>

@@ -6,6 +6,7 @@
  */
 
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/includes/struktur_helper.php';
 
 // Ambil ringkasan statistik nyata dari database untuk ditampilkan di halaman beranda
 try {
@@ -40,6 +41,17 @@ try {
         ORDER BY k.tanggal DESC
         LIMIT 4
     ")->fetchAll();
+
+    // Ambil data struktur kepengurusan untuk portal beranda
+    $baganData               = ambilDataBaganStruktur($pdo, (int)($_GET['periode_struktur'] ?? 0));
+    $strukturPeriodeList     = $baganData['periodeList'];
+    $strukturSelectedPeriode = $baganData['selectedPeriode'];
+    $strukturSelectedId      = $baganData['selectedPeriodeId'];
+    $strukturSlots           = $baganData['slots'];
+    $strukturKadivList       = $baganData['kadivList'];
+    $strukturKadivLeft       = $baganData['kadivLeft'];
+    $strukturKadivRight      = $baganData['kadivRight'];
+    $strukturCustomRoles     = $baganData['customRoles'];
 } catch (PDOException $e) {
     die(renderDatabaseErrorPage($e->getMessage()));
 }
@@ -635,6 +647,316 @@ $cssUrl    = (defined('BASE_URL') && BASE_URL !== '') ? BASE_URL . '/assets/css/
             gap: 16px;
         }
 
+        /* 7b. STRUKTUR ORGANISASI PORTAL (TEMA NAVY BLUE & WHITE) */
+        .porg-periode-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+            margin-top: 16px;
+        }
+        .porg-periode-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 14px;
+            border-radius: 999px;
+            border: 1px solid #cbd5e1;
+            background: #f8fafc;
+            color: #334155;
+            font-size: 12.5px;
+            font-weight: 600;
+            text-decoration: none;
+            transition: all 0.16s ease;
+        }
+        .porg-periode-pill:hover {
+            border-color: #2563eb;
+            color: #1d4ed8;
+            background: #eff6ff;
+        }
+        .porg-periode-pill.active {
+            background: #0f172a;
+            border-color: #0f172a;
+            color: #ffffff;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2);
+        }
+        .portal-org-card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 18px;
+            padding: 24px 18px;
+            box-shadow: 0 12px 32px rgba(15, 23, 42, 0.06);
+        }
+        .porg-mobile-toolbar {
+            display: none;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 14px;
+        }
+        .porg-tool-btn {
+            flex: 1 1 0;
+            padding: 9px 12px;
+            border-radius: 9px;
+            border: 1px solid #cbd5e1;
+            background: #f8fafc;
+            color: #0f172a;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            text-align: center;
+        }
+        .porg-tool-btn.active {
+            background: #0f172a;
+            border-color: #0f172a;
+            color: #ffffff;
+        }
+        .porg-viewport {
+            width: 100%;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            padding-bottom: 6px;
+        }
+        .porg-fit-spacer {
+            margin: 0 auto;
+        }
+        .porg-scale-wrap {
+            width: 820px;
+            transform-origin: top left;
+        }
+        .porg-canvas {
+            position: relative;
+            width: 820px;
+            padding: 6px 0 10px;
+            margin: 0 auto;
+        }
+        #portalOrgLines {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            pointer-events: none;
+            overflow: visible;
+        }
+        .porg-layer {
+            position: relative;
+            z-index: 2;
+        }
+        .porg-box {
+            background: #ffffff;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 10px;
+            text-align: center;
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.06);
+            overflow: hidden;
+            overflow-wrap: break-word;
+            word-break: normal;
+        }
+        .porg-box-title {
+            font-family: 'Poppins', sans-serif;
+            font-weight: 700;
+            font-size: 12.5px;
+            line-height: 1.25;
+            padding: 7px 10px;
+            color: #ffffff;
+        }
+        .porg-box-name {
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #0f172a;
+            padding: 8px 10px;
+            min-height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            line-height: 1.35;
+        }
+        .porg-box .empty-holder {
+            color: #94a3b8;
+            font-style: italic;
+            font-weight: 500;
+        }
+        .porg-tone-navy { border-color: #1e3a8a; }
+        .porg-tone-navy .porg-box-title { background: linear-gradient(135deg, #0f172a, #1e3a8a); }
+        .porg-tone-blue { border-color: #2563eb; }
+        .porg-tone-blue .porg-box-title { background: linear-gradient(135deg, #1d4ed8, #2563eb); }
+        .porg-tone-sky { border-color: #0284c7; }
+        .porg-tone-sky .porg-box-title { background: linear-gradient(135deg, #0369a1, #0284c7); }
+
+        .porg-row-center {
+            display: flex;
+            justify-content: center;
+            position: relative;
+        }
+        .porg-box-main { width: 224px; }
+        .porg-row-pembina { margin-bottom: 42px; }
+        .porg-demisioner {
+            position: absolute;
+            right: 44px;
+            bottom: -31px;
+            width: 132px;
+            padding: 7px 12px;
+            border: 1.5px dashed #64748b;
+            border-radius: 10px;
+            background: #f8fafc;
+            color: #334155;
+            font-size: 12.5px;
+            font-weight: 600;
+            text-align: center;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+        }
+        .porg-row-ketua { margin-bottom: 18px; }
+        .porg-row-wakil { margin-bottom: 22px; }
+        .porg-row-pair {
+            display: flex;
+            justify-content: space-between;
+            align-items: stretch;
+            padding: 0 56px;
+            margin-bottom: 28px;
+        }
+        .porg-row-pair-staff { margin-bottom: 36px; }
+        .porg-box-pair { width: 224px; }
+
+        .porg-row-dept {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 10px;
+            align-items: stretch;
+            margin-bottom: 34px;
+        }
+        .porg-dept {
+            display: flex;
+            flex-direction: column;
+        }
+        .porg-dept .porg-box-title {
+            font-size: 11px;
+            padding: 6px 6px;
+            min-height: 38px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .porg-dept .porg-box-name {
+            font-size: 11.5px;
+            padding: 7px 6px;
+            flex: 1;
+        }
+
+        .porg-row-kadiv {
+            display: flex;
+            align-items: stretch;
+            justify-content: center;
+            gap: 24px;
+            padding: 0 4px;
+            margin-bottom: 34px;
+        }
+        .porg-kadiv-side {
+            flex: 1 1 0;
+            display: grid;
+            gap: 8px;
+        }
+        .porg-kadiv {
+            display: flex;
+            flex-direction: column;
+        }
+        .porg-kadiv .porg-box-title {
+            font-size: 11.5px;
+            padding: 6px 5px;
+            min-height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .porg-kadiv .porg-box-name {
+            font-size: 11.5px;
+            padding: 8px 5px;
+            min-height: 58px;
+            flex: 1;
+        }
+
+        .porg-anggota-aktif {
+            width: 360px;
+            background: linear-gradient(135deg, #0f172a, #1e3a8a);
+            color: #ffffff;
+            border: 1.5px solid #0f172a;
+            border-radius: 10px;
+            padding: 10px 18px;
+            font-family: 'Poppins', sans-serif;
+            font-weight: 700;
+            font-size: 13.5px;
+            text-align: center;
+            box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
+        }
+        .porg-extra-roles {
+            margin-top: 18px;
+            padding-top: 12px;
+            border-top: 1px dashed #cbd5e1;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+        }
+        .porg-box-extra { width: 185px; }
+
+        /* Daftar Hierarki Mobile */
+        .porg-mobile-tree {
+            display: none;
+        }
+        .porg-m-group {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            color: #2563eb;
+            margin: 14px 0 8px;
+        }
+        .porg-m-node {
+            border: 1px solid #e2e8f0;
+            border-left: 4px solid #1e3a8a;
+            border-radius: 10px;
+            padding: 10px 12px;
+            margin-bottom: 8px;
+            background: #f8fafc;
+        }
+        .porg-m-node.indent {
+            margin-left: 14px;
+            border-left-color: #2563eb;
+            background: #ffffff;
+        }
+        .porg-m-node.demis {
+            border-left-style: dashed;
+            border-left-color: #64748b;
+        }
+        .porg-m-role {
+            font-size: 12px;
+            font-weight: 700;
+            color: #475569;
+        }
+        .porg-m-name {
+            font-size: 14px;
+            font-weight: 700;
+            color: #0f172a;
+            margin-top: 2px;
+        }
+
+        @media (max-width: 860px) {
+            .portal-org-card {
+                padding: 14px 12px;
+            }
+            .porg-mobile-toolbar {
+                display: flex;
+            }
+            body.porg-show-mobile .porg-viewport {
+                display: none;
+            }
+            body.porg-show-mobile .porg-mobile-tree {
+                display: block;
+            }
+            body.porg-show-mobile #btnPorgToggleZoom {
+                display: none;
+            }
+        }
+
         /* 8. RESPONSIVE MEDIA QUERIES */
         @media (max-width: 992px) {
             .hero-grid {
@@ -746,6 +1068,7 @@ $cssUrl    = (defined('BASE_URL') && BASE_URL !== '') ? BASE_URL . '/assets/css/
 
             <nav class="landing-links" id="landingLinks">
                 <a href="#beranda">Beranda</a>
+                <a href="#struktur">Struktur Organisasi</a>
                 <a href="#divisi">Divisi Olahraga</a>
                 <a href="#proker">Program Kerja</a>
                 <a href="#prestasi">Prestasi</a>
@@ -827,8 +1150,238 @@ $cssUrl    = (defined('BASE_URL') && BASE_URL !== '') ? BASE_URL . '/assets/css/
         </div>
     </section>
 
+    <!-- Struktur Kepengurusan Organisasi (Tema Portal Navy Blue & White) -->
+    <section class="landing-section" id="struktur">
+        <div class="landing-container">
+            <div class="section-heading">
+                <span class="section-badge">STRUKTUR KEPENGURUSAN</span>
+                <h2>Struktur Organisasi UKM Olahraga</h2>
+                <p>
+                    <?php if (!empty($strukturSelectedPeriode)): ?>
+                        <?= e($strukturSelectedPeriode['nama_periode']) ?> &bull; Tahun <?= e((string)$strukturSelectedPeriode['tahun_mulai']) ?>/<?= e((string)$strukturSelectedPeriode['tahun_selesai']) ?>
+                    <?php else: ?>
+                        Susunan hierarki kepengurusan UKM Olahraga Politeknik Negeri Lampung.
+                    <?php endif; ?>
+                </p>
+                <?php if (count($strukturPeriodeList) > 1): ?>
+                    <div class="porg-periode-tabs">
+                        <?php foreach ($strukturPeriodeList as $per): ?>
+                            <a href="?periode_struktur=<?= (int)$per['id_periode'] ?>#struktur" class="porg-periode-pill<?= (int)$per['id_periode'] === $strukturSelectedId ? ' active' : '' ?>">
+                                <span><?= e($per['nama_periode']) ?></span>
+                                <span>(<?= $per['status'] === 'Aktif' ? 'Aktif' : 'Arsip' ?>)</span>
+                            </a>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+
+            <div class="portal-org-card">
+                <div class="porg-mobile-toolbar">
+                    <button type="button" class="porg-tool-btn active" id="btnPorgToggleView">Tampilan Daftar Mobile</button>
+                    <button type="button" class="porg-tool-btn" id="btnPorgToggleZoom">Zoom: Pas Layar</button>
+                </div>
+
+                <!-- Tampilan Daftar Hierarki Khusus Layar Kecil -->
+                <div class="porg-mobile-tree">
+                    <div class="porg-m-group">Pimpinan &amp; Pengurus Inti</div>
+                    <div class="porg-m-node">
+                        <div class="porg-m-role"><?= e($strukturSlots['pembina']['title']) ?></div>
+                        <div class="porg-m-name"><?= formatNamaPemegangHtml($strukturSlots['pembina']['pemegang']) ?></div>
+                    </div>
+                    <div class="porg-m-node indent demis">
+                        <div class="porg-m-role">Demisioner</div>
+                        <div class="porg-m-name" style="font-size:12.5px;font-weight:500;color:#64748b;">Garis Koordinasi</div>
+                    </div>
+                    <div class="porg-m-node">
+                        <div class="porg-m-role"><?= e($strukturSlots['ketua_umum']['title']) ?></div>
+                        <div class="porg-m-name"><?= formatNamaPemegangHtml($strukturSlots['ketua_umum']['pemegang']) ?></div>
+                    </div>
+                    <div class="porg-m-node">
+                        <div class="porg-m-role"><?= e($strukturSlots['wakil_ketua']['title']) ?></div>
+                        <div class="porg-m-name"><?= formatNamaPemegangHtml($strukturSlots['wakil_ketua']['pemegang']) ?></div>
+                    </div>
+                    <div class="porg-m-node">
+                        <div class="porg-m-role"><?= e($strukturSlots['sekretaris_umum']['title']) ?></div>
+                        <div class="porg-m-name"><?= formatNamaPemegangHtml($strukturSlots['sekretaris_umum']['pemegang']) ?></div>
+                    </div>
+                    <div class="porg-m-node indent">
+                        <div class="porg-m-role"><?= e($strukturSlots['staff_sekretaris']['title']) ?></div>
+                        <div class="porg-m-name"><?= formatNamaPemegangHtml($strukturSlots['staff_sekretaris']['pemegang']) ?></div>
+                    </div>
+                    <div class="porg-m-node">
+                        <div class="porg-m-role"><?= e($strukturSlots['bendahara_umum']['title']) ?></div>
+                        <div class="porg-m-name"><?= formatNamaPemegangHtml($strukturSlots['bendahara_umum']['pemegang']) ?></div>
+                    </div>
+                    <div class="porg-m-node indent">
+                        <div class="porg-m-role"><?= e($strukturSlots['staff_bendahara']['title']) ?></div>
+                        <div class="porg-m-name"><?= formatNamaPemegangHtml($strukturSlots['staff_bendahara']['pemegang']) ?></div>
+                    </div>
+
+                    <div class="porg-m-group">Kapuslitbang &amp; Departemen</div>
+                    <?php foreach (['kapuslitbang', 'dept_sarpras', 'dept_pembinaan', 'dept_kompetisi', 'dept_kominfo'] as $dKey): ?>
+                        <div class="porg-m-node">
+                            <div class="porg-m-role"><?= e($strukturSlots[$dKey]['title']) ?></div>
+                            <div class="porg-m-name"><?= formatNamaPemegangHtml($strukturSlots[$dKey]['pemegang']) ?></div>
+                        </div>
+                    <?php endforeach; ?>
+
+                    <div class="porg-m-group">Kepala Divisi</div>
+                    <?php foreach ($strukturKadivList as $kd): ?>
+                        <div class="porg-m-node">
+                            <div class="porg-m-role"><?= e($kd['title']) ?></div>
+                            <div class="porg-m-name"><?= formatNamaPemegangHtml($kd['pemegang']) ?></div>
+                        </div>
+                    <?php endforeach; ?>
+
+                    <div class="porg-m-group">Keanggotaan</div>
+                    <div class="porg-m-node">
+                        <div class="porg-m-role"><?= e($strukturSlots['anggota_aktif']['title']) ?></div>
+                        <div class="porg-m-name"><?= (int)$strukturSlots['anggota_aktif']['total'] ?> Anggota Terdaftar</div>
+                    </div>
+
+                    <?php if (!empty($strukturCustomRoles)): ?>
+                        <div class="porg-m-group">Jabatan Tambahan</div>
+                        <?php foreach ($strukturCustomRoles as $cr): ?>
+                            <div class="porg-m-node">
+                                <div class="porg-m-role"><?= e($cr['title']) ?></div>
+                                <div class="porg-m-name"><?= formatNamaPemegangHtml($cr['pemegang']) ?></div>
+                            </div>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </div>
+
+                <!-- Bagan Visual Organisasi -->
+                <div class="porg-viewport" id="porgViewport">
+                    <div class="porg-fit-spacer" id="porgFitSpacer">
+                        <div class="porg-scale-wrap" id="porgScaleWrap">
+                            <div class="porg-canvas" id="porgCanvas">
+                                <svg id="portalOrgLines" xmlns="http://www.w3.org/2000/svg"></svg>
+
+                                <div class="porg-layer">
+                                    <!-- Baris 1: Pembina & Demisioner -->
+                                    <div class="porg-row-center porg-row-pembina">
+                                        <div class="porg-box porg-tone-navy porg-box-main" id="pbox-pembina">
+                                            <div class="porg-box-title"><?= e($strukturSlots['pembina']['title']) ?></div>
+                                            <div class="porg-box-name"><?= formatNamaPemegangHtml($strukturSlots['pembina']['pemegang']) ?></div>
+                                        </div>
+                                        <div class="porg-demisioner" id="pbox-demisioner">Demisioner</div>
+                                    </div>
+
+                                    <!-- Baris 2: Ketua Umum -->
+                                    <div class="porg-row-center porg-row-ketua">
+                                        <div class="porg-box porg-tone-navy porg-box-main" id="pbox-ketua">
+                                            <div class="porg-box-title"><?= e($strukturSlots['ketua_umum']['title']) ?></div>
+                                            <div class="porg-box-name"><?= formatNamaPemegangHtml($strukturSlots['ketua_umum']['pemegang']) ?></div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Baris 3: Wakil Ketua Umum -->
+                                    <div class="porg-row-center porg-row-wakil">
+                                        <div class="porg-box porg-tone-navy porg-box-main" id="pbox-wakil">
+                                            <div class="porg-box-title"><?= e($strukturSlots['wakil_ketua']['title']) ?></div>
+                                            <div class="porg-box-name"><?= formatNamaPemegangHtml($strukturSlots['wakil_ketua']['pemegang']) ?></div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Baris 4: Sekretaris Umum & Bendahara Umum -->
+                                    <div class="porg-row-pair">
+                                        <div class="porg-box porg-tone-blue porg-box-pair" id="pbox-sekretaris">
+                                            <div class="porg-box-title"><?= e($strukturSlots['sekretaris_umum']['title']) ?></div>
+                                            <div class="porg-box-name"><?= formatNamaPemegangHtml($strukturSlots['sekretaris_umum']['pemegang']) ?></div>
+                                        </div>
+                                        <div class="porg-box porg-tone-blue porg-box-pair" id="pbox-bendahara">
+                                            <div class="porg-box-title"><?= e($strukturSlots['bendahara_umum']['title']) ?></div>
+                                            <div class="porg-box-name"><?= formatNamaPemegangHtml($strukturSlots['bendahara_umum']['pemegang']) ?></div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Baris 5: Staff Kesekretariatan & Staff Bendahara -->
+                                    <div class="porg-row-pair porg-row-pair-staff">
+                                        <div class="porg-box porg-tone-blue porg-box-pair" id="pbox-staff-sek">
+                                            <div class="porg-box-title"><?= e($strukturSlots['staff_sekretaris']['title']) ?></div>
+                                            <div class="porg-box-name"><?= formatNamaPemegangHtml($strukturSlots['staff_sekretaris']['pemegang']) ?></div>
+                                        </div>
+                                        <div class="porg-box porg-tone-blue porg-box-pair" id="pbox-staff-ben">
+                                            <div class="porg-box-title"><?= e($strukturSlots['staff_bendahara']['title']) ?></div>
+                                            <div class="porg-box-name"><?= formatNamaPemegangHtml($strukturSlots['staff_bendahara']['pemegang']) ?></div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Baris 6: 4 Departemen & Kapuslitbang di tengah -->
+                                    <div class="porg-row-dept">
+                                        <div class="porg-box porg-tone-blue porg-dept" id="pbox-dept-sarpras">
+                                            <div class="porg-box-title"><?= e($strukturSlots['dept_sarpras']['title']) ?></div>
+                                            <div class="porg-box-name"><?= formatNamaPemegangHtml($strukturSlots['dept_sarpras']['pemegang']) ?></div>
+                                        </div>
+                                        <div class="porg-box porg-tone-blue porg-dept" id="pbox-dept-pembinaan">
+                                            <div class="porg-box-title"><?= e($strukturSlots['dept_pembinaan']['title']) ?></div>
+                                            <div class="porg-box-name"><?= formatNamaPemegangHtml($strukturSlots['dept_pembinaan']['pemegang']) ?></div>
+                                        </div>
+                                        <div class="porg-box porg-tone-navy porg-dept" id="pbox-kapuslitbang">
+                                            <div class="porg-box-title"><?= e($strukturSlots['kapuslitbang']['title']) ?></div>
+                                            <div class="porg-box-name"><?= formatNamaPemegangHtml($strukturSlots['kapuslitbang']['pemegang']) ?></div>
+                                        </div>
+                                        <div class="porg-box porg-tone-blue porg-dept" id="pbox-dept-kompetisi">
+                                            <div class="porg-box-title"><?= e($strukturSlots['dept_kompetisi']['title']) ?></div>
+                                            <div class="porg-box-name"><?= formatNamaPemegangHtml($strukturSlots['dept_kompetisi']['pemegang']) ?></div>
+                                        </div>
+                                        <div class="porg-box porg-tone-blue porg-dept" id="pbox-dept-kominfo">
+                                            <div class="porg-box-title"><?= e($strukturSlots['dept_kominfo']['title']) ?></div>
+                                            <div class="porg-box-name"><?= formatNamaPemegangHtml($strukturSlots['dept_kominfo']['pemegang']) ?></div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Baris 7: Kepala Divisi (3 Kiri & 3 Kanan Mengapit Sumbu Tengah) -->
+                                    <div class="porg-row-kadiv">
+                                        <div class="porg-kadiv-side" style="grid-template-columns: repeat(<?= max(1, count($strukturKadivLeft)) ?>, minmax(0, 1fr));">
+                                            <?php foreach ($strukturKadivLeft as $kd): ?>
+                                                <div class="porg-box porg-tone-sky porg-kadiv porg-kadiv-box">
+                                                    <div class="porg-box-title"><?= e($kd['title']) ?></div>
+                                                    <div class="porg-box-name"><?= formatNamaPemegangHtml($kd['pemegang']) ?></div>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                        <div class="porg-kadiv-side" style="grid-template-columns: repeat(<?= max(1, count($strukturKadivRight)) ?>, minmax(0, 1fr));">
+                                            <?php foreach ($strukturKadivRight as $kd): ?>
+                                                <div class="porg-box porg-tone-sky porg-kadiv porg-kadiv-box">
+                                                    <div class="porg-box-title"><?= e($kd['title']) ?></div>
+                                                    <div class="porg-box-name"><?= formatNamaPemegangHtml($kd['pemegang']) ?></div>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    </div>
+
+                                    <!-- Baris 8: Anggota Aktif UKM Olahraga -->
+                                    <div class="porg-row-center">
+                                        <div class="porg-anggota-aktif" id="pbox-anggota-aktif">
+                                            <?= e($strukturSlots['anggota_aktif']['title']) ?>
+                                            <?php if ((int)$strukturSlots['anggota_aktif']['total'] > 0): ?>
+                                                <span style="font-weight:500;font-size:12px;color:#93c5fd;">(<?= (int)$strukturSlots['anggota_aktif']['total'] ?> Anggota)</span>
+                                            <?php endif; ?>
+                                        </div>
+                                    </div>
+
+                                    <?php if (!empty($strukturCustomRoles)): ?>
+                                        <div class="porg-extra-roles">
+                                            <?php foreach ($strukturCustomRoles as $cr): ?>
+                                                <div class="porg-box porg-tone-blue porg-box-extra">
+                                                    <div class="porg-box-title"><?= e($cr['title']) ?></div>
+                                                    <div class="porg-box-name"><?= formatNamaPemegangHtml($cr['pemegang']) ?></div>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
     <!-- Daftar Divisi Cabang Olahraga (Grid 3 Kolom) -->
-    <section class="landing-section" id="divisi">
+    <section class="landing-section landing-section-alt" id="divisi">
         <div class="landing-container">
             <div class="section-heading">
                 <span class="section-badge">DIVISI CABANG OLAHRAGA</span>
@@ -862,7 +1415,7 @@ $cssUrl    = (defined('BASE_URL') && BASE_URL !== '') ? BASE_URL . '/assets/css/
     </section>
 
     <!-- Agenda Kegiatan & Prestasi dengan Foto Dokumentasi -->
-    <section class="landing-section landing-section-alt" id="proker">
+    <section class="landing-section" id="proker">
         <div class="landing-container">
             <div class="landing-split-2">
                 <!-- Kolom Kiri: Agenda & Program Kerja -->
@@ -972,6 +1525,174 @@ $cssUrl    = (defined('BASE_URL') && BASE_URL !== '') ? BASE_URL . '/assets/css/
                 });
             });
         }
+
+        function gambarGarisPortal() {
+            const canvas = document.getElementById('porgCanvas');
+            const svg = document.getElementById('portalOrgLines');
+            if (!canvas || !svg) return;
+
+            const cRect = canvas.getBoundingClientRect();
+            if (cRect.width === 0 || cRect.height === 0) return;
+
+            const w = Math.max(1, Math.round(cRect.width));
+            const h = Math.max(1, Math.round(cRect.height));
+            svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+            svg.setAttribute('width', w);
+            svg.setAttribute('height', h);
+            while (svg.firstChild) {
+                svg.removeChild(svg.firstChild);
+            }
+
+            function rectOf(el) {
+                const r = el.getBoundingClientRect();
+                return {
+                    left: r.left - cRect.left,
+                    right: r.right - cRect.left,
+                    top: r.top - cRect.top,
+                    bottom: r.bottom - cRect.top,
+                    cx: (r.left + r.right) / 2 - cRect.left,
+                    cy: (r.top + r.bottom) / 2 - cRect.top
+                };
+            }
+            function box(id) {
+                const el = document.getElementById(id);
+                return el ? rectOf(el) : null;
+            }
+            function line(x1, y1, x2, y2, dashed) {
+                const l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                l.setAttribute('x1', x1.toFixed(1));
+                l.setAttribute('y1', y1.toFixed(1));
+                l.setAttribute('x2', x2.toFixed(1));
+                l.setAttribute('y2', y2.toFixed(1));
+                l.setAttribute('stroke', dashed ? '#64748b' : '#1e3a8a');
+                l.setAttribute('stroke-width', dashed ? '1.4' : '1.8');
+                if (dashed) {
+                    l.setAttribute('stroke-dasharray', '4,3');
+                }
+                svg.appendChild(l);
+            }
+
+            const pembina = box('pbox-pembina');
+            const demis   = box('pbox-demisioner');
+            const ketua   = box('pbox-ketua');
+            const wakil   = box('pbox-wakil');
+            const sek     = box('pbox-sekretaris');
+            const ben     = box('pbox-bendahara');
+            const stSek   = box('pbox-staff-sek');
+            const stBen   = box('pbox-staff-ben');
+            const depts   = ['pbox-dept-sarpras', 'pbox-dept-pembinaan', 'pbox-kapuslitbang', 'pbox-dept-kompetisi', 'pbox-dept-kominfo']
+                .map(box).filter(Boolean);
+            const kapus   = box('pbox-kapuslitbang');
+            const kadivs  = Array.from(canvas.querySelectorAll('.porg-kadiv-box')).map(rectOf);
+            const anggota = box('pbox-anggota-aktif');
+
+            if (!pembina || !ketua || !wakil || !kapus || !anggota) return;
+
+            const axisX = kapus.cx;
+
+            // 1. Sumbu vertikal komando utama (solid)
+            line(axisX, pembina.bottom, axisX, ketua.top, false);
+            line(axisX, ketua.bottom, axisX, wakil.top, false);
+            line(axisX, wakil.bottom, axisX, kapus.top, false);
+            line(axisX, kapus.bottom, axisX, anggota.top, false);
+
+            // 2. Garis koordinasi ke Demisioner (putus-putus)
+            if (demis) {
+                line(axisX, demis.cy, demis.left, demis.cy, true);
+            }
+
+            // 3. Cabang siku dari Wakil Ketua Umum ke Sekretaris & Bendahara Umum (solid)
+            if (sek && ben) {
+                line(wakil.left, wakil.cy, sek.cx, wakil.cy, false);
+                line(sek.cx, wakil.cy, sek.cx, sek.top, false);
+                line(wakil.right, wakil.cy, ben.cx, wakil.cy, false);
+                line(ben.cx, wakil.cy, ben.cx, ben.top, false);
+                line(sek.right, sek.cy, ben.left, ben.cy, true);
+            }
+
+            // 4. Garis komando ke Staff & koordinasi antar Staff
+            if (sek && stSek) line(sek.cx, sek.bottom, stSek.cx, stSek.top, false);
+            if (ben && stBen) line(ben.cx, ben.bottom, stBen.cx, stBen.top, false);
+            if (stSek && stBen) line(stSek.right, stSek.cy, stBen.left, stBen.cy, true);
+
+            // 5. Garis koordinasi antar 5 kotak Departemen & Kapuslitbang (putus-putus)
+            for (let i = 0; i < depts.length - 1; i++) {
+                const leftBox = depts[i];
+                const rightBox = depts[i + 1];
+                const midY = (leftBox.cy + rightBox.cy) / 2;
+                line(leftBox.right, midY, rightBox.left, midY, true);
+            }
+
+            // 6. Garis distributor atas & kolektor bawah untuk baris Kadiv (solid)
+            if (kadivs.length > 0) {
+                const minTop = Math.min(...kadivs.map(k => k.top));
+                const maxBottom = Math.max(...kadivs.map(k => k.bottom));
+                const distY = (kapus.bottom + minTop) / 2;
+                const collY = (maxBottom + anggota.top) / 2;
+                const firstX = kadivs[0].cx;
+                const lastX = kadivs[kadivs.length - 1].cx;
+
+                line(firstX, distY, lastX, distY, false);
+                line(firstX, collY, lastX, collY, false);
+
+                kadivs.forEach(function (k) {
+                    line(k.cx, distY, k.cx, k.top, false);
+                    line(k.cx, k.bottom, k.cx, collY, false);
+                });
+            }
+        }
+
+        let porgFitMode = true;
+        function perbaruiSkalaPortal() {
+            const viewport  = document.getElementById('porgViewport');
+            const spacer    = document.getElementById('porgFitSpacer');
+            const scaleWrap = document.getElementById('porgScaleWrap');
+            const canvas    = document.getElementById('porgCanvas');
+            if (!viewport || !spacer || !scaleWrap || !canvas) return;
+
+            scaleWrap.style.transform = 'none';
+            spacer.style.width = '';
+            spacer.style.height = '';
+
+            gambarGarisPortal();
+
+            const availW = Math.max(240, viewport.clientWidth);
+            const canvasW = canvas.offsetWidth;
+            const canvasH = canvas.offsetHeight;
+
+            if (porgFitMode && canvasW > 0 && availW < canvasW) {
+                const scale = availW / canvasW;
+                scaleWrap.style.transform = 'scale(' + scale.toFixed(4) + ')';
+                spacer.style.width  = Math.ceil(canvasW * scale) + 'px';
+                spacer.style.height = Math.ceil(canvasH * scale) + 'px';
+            } else {
+                spacer.style.width  = canvasW + 'px';
+                spacer.style.height = canvasH + 'px';
+            }
+        }
+
+        const btnPorgView = document.getElementById('btnPorgToggleView');
+        const btnPorgZoom = document.getElementById('btnPorgToggleZoom');
+        if (btnPorgView) {
+            btnPorgView.addEventListener('click', function () {
+                document.body.classList.toggle('porg-show-mobile');
+                const isMob = document.body.classList.contains('porg-show-mobile');
+                btnPorgView.textContent = isMob ? 'Tampilkan Bagan' : 'Tampilan Daftar Mobile';
+                btnPorgView.classList.toggle('active', !isMob);
+                if (!isMob) perbaruiSkalaPortal();
+            });
+        }
+        if (btnPorgZoom) {
+            btnPorgZoom.addEventListener('click', function () {
+                porgFitMode = !porgFitMode;
+                btnPorgZoom.textContent = porgFitMode ? 'Zoom: Pas Layar' : 'Zoom: 100% (Geser)';
+                perbaruiSkalaPortal();
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', perbaruiSkalaPortal);
+        window.addEventListener('load', perbaruiSkalaPortal);
+        window.addEventListener('resize', perbaruiSkalaPortal);
     </script>
 </body>
 </html>

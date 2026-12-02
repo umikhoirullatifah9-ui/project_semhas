@@ -3,7 +3,7 @@
 -- Database: ukm_olahraga
 -- ============================================================================
 
-USE `ukm_olahraga`;
+USE `sim_ukm_olahraga`;
 
 -- Tambahkan kolom foto_dokumentasi pada tabel prestasi jika belum ada
 ALTER TABLE `prestasi`

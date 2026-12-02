@@ -1,7 +1,7 @@
 -- ============================================================================
 -- IMPOR DATA ANGGOTA UKM OLAHRAGA POLINELA (270 ANGGOTA + SPT 1, 2, 3)
 -- ============================================================================
-USE `ukm_olahraga`;
+USE `sim_ukm_olahraga`;
 
 INSERT IGNORE INTO `divisi` (`kode_divisi`, `nama_divisi`, `deskripsi`, `jadwal_rutin`) VALUES
 ('DIV-CATUR', 'Divisi Catur', 'Cabang olahraga catur klasik, cepat, dan kilat mahasiswa.', 'Selasa & Jumat, 16:00 - 18:00 WIB'),

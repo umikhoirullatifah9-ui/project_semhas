@@ -846,6 +846,195 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
             .navbar-cabor-badge {
                 display: none;
             }
+            .grid-2 {
+                grid-template-columns: 1fr !important;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .app-navbar {
+                padding: 0 14px;
+            }
+            .user-meta {
+                display: none;
+            }
+            .app-content {
+                padding: 14px;
+            }
+            .card {
+                padding: 16px;
+                margin-bottom: 16px;
+            }
+            .page-header-bar {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 12px;
+            }
+            .page-header-bar .action-btns {
+                width: 100%;
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px;
+            }
+            .page-header-bar .action-btns .btn {
+                flex: 1 1 auto;
+                justify-content: center;
+            }
+            .card-header {
+                flex-wrap: wrap;
+                gap: 10px;
+            }
+            .table th, .table td {
+                padding: 10px 10px;
+                font-size: 12.5px;
+            }
+        }
+
+        /* 15. PRINT / CETAK PDF */
+        @page {
+            size: A4 landscape;
+            margin: 10mm;
+        }
+
+        @media print {
+            html, body, body.app-body {
+                background: #ffffff !important;
+                color: #000000 !important;
+                overflow: visible !important;
+                height: auto !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                font-size: 9pt !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            .app-sidebar, .sidebar-backdrop, .app-navbar, .app-footer,
+            .no-print, .filter-bar, .action-btns, .alert, .btn-sidebar-toggle {
+                display: none !important;
+            }
+            .app-layout, .app-main, .app-content {
+                display: block !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                min-width: 0 !important;
+                min-height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+                overflow: visible !important;
+            }
+            .card, .card-body {
+                display: block !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                margin: 0 0 10px 0 !important;
+                padding: 0 !important;
+                border: none !important;
+                border-radius: 0 !important;
+                box-shadow: none !important;
+                background: #ffffff !important;
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
+                color: #000000 !important;
+                overflow: visible !important;
+            }
+            .card-header {
+                display: block !important;
+                padding: 0 0 6px 0 !important;
+                margin: 0 0 8px 0 !important;
+                border-bottom: 1px solid #cbd5e1 !important;
+                background: #ffffff !important;
+            }
+            .app-body h1, .app-body h2, .app-body h3, .app-body h4, .app-body h5, .app-body h6,
+            .card-title, .card-subtitle, .page-header-bar p, .print-header, .print-header * {
+                color: #000000 !important;
+            }
+            .print-header {
+                display: block !important;
+                text-align: center !important;
+                border-bottom: 2px solid #000000 !important;
+                padding-bottom: 10px !important;
+                margin-bottom: 12px !important;
+            }
+            .table-responsive {
+                display: block !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                overflow: visible !important;
+            }
+            .table {
+                width: 100% !important;
+                max-width: 100% !important;
+                min-width: 0 !important;
+                border-collapse: collapse !important;
+                table-layout: auto !important;
+                font-size: 8.5pt !important;
+                line-height: 1.3 !important;
+                background: #ffffff !important;
+                color: #000000 !important;
+            }
+            .table thead {
+                display: table-header-group !important;
+            }
+            .table tfoot {
+                display: table-footer-group !important;
+            }
+            .table tr {
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+                background: #ffffff !important;
+            }
+            .table th, .table td {
+                border: 1px solid #334155 !important;
+                padding: 4px 6px !important;
+                color: #000000 !important;
+                background: #ffffff !important;
+                white-space: normal !important;
+                word-wrap: break-word !important;
+                overflow-wrap: anywhere !important;
+                vertical-align: top !important;
+                font-size: 8.5pt !important;
+            }
+            .table th {
+                background: #e2e8f0 !important;
+                color: #0f172a !important;
+                font-weight: 700 !important;
+                font-size: 8pt !important;
+                letter-spacing: 0 !important;
+            }
+            .table td strong {
+                color: #000000 !important;
+            }
+            .badge {
+                display: inline !important;
+                background: transparent !important;
+                color: #000000 !important;
+                border: none !important;
+                padding: 0 !important;
+                font-size: 8pt !important;
+                font-weight: 600 !important;
+                white-space: normal !important;
+            }
+            .stats-grid {
+                display: grid !important;
+                grid-template-columns: repeat(4, 1fr) !important;
+                gap: 8px !important;
+                margin-bottom: 10px !important;
+            }
+            .stat-card {
+                background: #ffffff !important;
+                border: 1px solid #94a3b8 !important;
+                padding: 8px 10px !important;
+                box-shadow: none !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+            .stat-value, .stat-label, .stat-desc {
+                color: #000000 !important;
+            }
+            .stat-icon {
+                display: none !important;
+            }
         }
     </style>
 </head>

@@ -41,6 +41,7 @@ $idDivisi  = (int)($_GET['divisi'] ?? 0);
 $sptFilter = trim($_GET['spt'] ?? '');
 $angkatan  = trim($_GET['angkatan'] ?? '');
 $status    = trim($_GET['status'] ?? '');
+$hpFilter  = trim($_GET['hp'] ?? '');
 
 // Ringkasan Statistik Anggota & SPT
 $statRow = $pdo->query("
@@ -48,7 +49,8 @@ $statRow = $pdo->query("
         COUNT(*) AS total_semua,
         SUM(CASE WHEN spt = 3 THEN 1 ELSE 0 END) AS total_spt3,
         SUM(CASE WHEN spt = 2 THEN 1 ELSE 0 END) AS total_spt2,
-        SUM(CASE WHEN spt = 1 THEN 1 ELSE 0 END) AS total_spt1
+        SUM(CASE WHEN spt = 1 THEN 1 ELSE 0 END) AS total_spt1,
+        SUM(CASE WHEN TRIM(COALESCE(no_hp, '')) NOT IN ('', '-') THEN 1 ELSE 0 END) AS total_hp_terisi
     FROM anggota
 ")->fetch();
 
@@ -61,12 +63,14 @@ $where = [];
 $params = [];
 
 if ($keyword !== '') {
-    $where[] = "(a.nama_lengkap LIKE :kw1 OR a.npm LIKE :kw2 OR a.kode_anggota LIKE :kw3 OR a.email LIKE :kw4 OR a.no_surat LIKE :kw5)";
+    $where[] = "(a.nama_lengkap LIKE :kw1 OR a.npm LIKE :kw2 OR a.kode_anggota LIKE :kw3 OR a.email LIKE :kw4 OR a.no_surat LIKE :kw5 OR a.no_hp LIKE :kw6 OR a.prodi LIKE :kw7)";
     $params[':kw1'] = "%{$keyword}%";
     $params[':kw2'] = "%{$keyword}%";
     $params[':kw3'] = "%{$keyword}%";
     $params[':kw4'] = "%{$keyword}%";
     $params[':kw5'] = "%{$keyword}%";
+    $params[':kw6'] = "%{$keyword}%";
+    $params[':kw7'] = "%{$keyword}%";
 }
 if ($idDivisi > 0) {
     $where[] = "a.id_divisi = :divisi";
@@ -86,11 +90,17 @@ if ($status !== '') {
     $where[] = "a.status_keanggotaan = :status";
     $params[':status'] = $status;
 }
+if ($hpFilter === 'terisi') {
+    $where[] = "TRIM(COALESCE(a.no_hp, '')) NOT IN ('', '-')";
+} elseif ($hpFilter === 'kosong') {
+    $where[] = "TRIM(COALESCE(a.no_hp, '')) IN ('', '-')";
+}
 
 $whereSql = count($where) > 0 ? 'WHERE ' . implode(' AND ', $where) : '';
 
 $sql = "
-    SELECT a.*, d.nama_divisi, j.nama_jabatan
+    SELECT a.*, d.nama_divisi, j.nama_jabatan,
+           (SELECT u.username FROM users u WHERE u.id_anggota = a.id_anggota AND u.role = 'anggota' ORDER BY u.id_user ASC LIMIT 1) AS login_username
     FROM anggota a
     LEFT JOIN divisi d ON a.id_divisi = d.id_divisi
     LEFT JOIN jabatan j ON a.id_jabatan = j.id_jabatan
@@ -156,8 +166,8 @@ include dirname(__DIR__, 2) . '/includes/header.php';
         <!-- Filter & Pencarian -->
         <form method="GET" action="" class="filter-bar">
             <div class="filter-group" style="flex:2;">
-                <label for="q">Pencarian (Nama / No. Surat / NPM / ID Anggota)</label>
-                <input type="text" id="q" name="q" class="form-control" placeholder="Ketik nama, nomor surat, NPM, atau ID..." value="<?= e($keyword) ?>">
+                <label for="q">Pencarian (Nama / Prodi / No. HP / No. Surat / NPM / ID)</label>
+                <input type="text" id="q" name="q" class="form-control" placeholder="Ketik nama, prodi, no. HP, no. surat, NPM, atau ID..." value="<?= e($keyword) ?>">
             </div>
 
             <div class="filter-group">
@@ -205,6 +215,15 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                 </select>
             </div>
 
+            <div class="filter-group">
+                <label for="hp">Status No. HP</label>
+                <select id="hp" name="hp" class="form-control">
+                    <option value="">-- Semua --</option>
+                    <option value="terisi" <?= $hpFilter === 'terisi' ? 'selected' : '' ?>>Sudah Isi No. HP</option>
+                    <option value="kosong" <?= $hpFilter === 'kosong' ? 'selected' : '' ?>>Belum Isi No. HP</option>
+                </select>
+            </div>
+
             <div class="action-btns">
                 <button type="submit" class="btn btn-navy">Terapkan</button>
                 <a href="index.php" class="btn btn-outline">Reset</a>
@@ -213,6 +232,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
 
         <div style="margin-bottom:12px;font-size:13px;color:#94a3b8;">
             Menampilkan <strong style="color:#f8fafc;"><?= count($anggotaList) ?></strong> data anggota.
+            &bull; <strong style="color:#34d399;"><?= (int)($statRow['total_hp_terisi'] ?? 0) ?></strong> / <?= (int)($statRow['total_semua'] ?? 0) ?> anggota sudah melengkapi No. HP (tersinkronisasi otomatis dari Profil Anggota).
         </div>
 
         <div class="table-responsive">
@@ -221,10 +241,11 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                     <tr>
                         <th>No</th>
                         <th>Profil &amp; Nama</th>
+                        <th>No. HP / WA</th>
                         <th>Divisi &amp; Jabatan</th>
                         <th>SPT &amp; No. Surat</th>
                         <th>JK / Sebutan</th>
-                        <th>ID &amp; Angkatan</th>
+                        <th>ID, NPM &amp; Angkatan</th>
                         <th>Status</th>
                         <th>Aksi</th>
                     </tr>
@@ -232,7 +253,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                 <tbody>
                     <?php if (empty($anggotaList)): ?>
                         <tr>
-                            <td colspan="8" style="text-align:center; padding: 28px;">Data anggota tidak ditemukan.</td>
+                            <td colspan="9" style="text-align:center; padding: 28px;">Data anggota tidak ditemukan.</td>
                         </tr>
                     <?php else: ?>
                         <?php foreach ($anggotaList as $idx => $agt): ?>
@@ -247,9 +268,30 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                                         <?php endif; ?>
                                         <div>
                                             <strong><?= e($agt['nama_lengkap']) ?></strong>
-                                            <div style="font-size:12px;color:#94a3b8;"><?= e($agt['email']) ?></div>
+                                            <?php if (!empty($agt['prodi'])): ?>
+                                                <div style="font-size:12px;color:#cbd5e1;"><?= e($agt['prodi']) ?></div>
+                                            <?php endif; ?>
+                                            <?php if (!empty($agt['login_username'])): ?>
+                                                <div style="font-size:11.5px;color:#94a3b8;">
+                                                    Login: <code style="color:#93c5fd;"><?= e($agt['login_username']) ?></code>
+                                                </div>
+                                            <?php endif; ?>
                                         </div>
                                     </div>
+                                </td>
+                                <td>
+                                    <?php if (has_valid_no_hp($agt['no_hp'] ?? '')): ?>
+                                        <?php $waUrl = format_wa_url($agt['no_hp']); ?>
+                                        <div style="font-family:monospace;font-weight:600;color:#f8fafc;white-space:nowrap;"><?= e($agt['no_hp']) ?></div>
+                                        <?php if ($waUrl): ?>
+                                            <a href="<?= e($waUrl) ?>" target="_blank" rel="noopener" style="display:inline-block;margin-top:3px;font-size:11.5px;color:#34d399;text-decoration:none;font-weight:600;">
+                                                Chat WhatsApp &nearr;
+                                            </a>
+                                        <?php endif; ?>
+                                    <?php else: ?>
+                                        <span class="badge badge-secondary">Belum diisi</span>
+                                        <div style="font-size:11px;color:#64748b;margin-top:3px;">Menunggu isi di Profil</div>
+                                    <?php endif; ?>
                                 </td>
                                 <td>
                                     <span class="badge badge-primary"><?= e($agt['nama_divisi'] ?? 'Belum Ditentukan') ?></span>
@@ -270,15 +312,16 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                                     <?php endif; ?>
                                 </td>
                                 <td>
-                                    <?php if (!empty($agt['jenis_kelamin'])): ?>
-                                        <span class="badge <?= $agt['jenis_kelamin'] === 'L' ? 'badge-primary' : 'badge-info' ?>"><?= e($agt['jenis_kelamin']) ?></span>
-                                        <div style="font-size:12px;color:#94a3b8;margin-top:3px;"><?= e($agt['sebutan'] ?: ($agt['jenis_kelamin'] === 'L' ? 'Saudara' : 'Saudari')) ?></div>
+                                    <?php if (!empty($agt['jenis_kelamin']) || !empty($agt['sebutan'])): ?>
+                                        <?php $jkDisplay = strtoupper((string)($agt['sebutan'] ?: $agt['jenis_kelamin'])); ?>
+                                        <span class="badge <?= ($agt['jenis_kelamin'] ?? $jkDisplay) === 'L' ? 'badge-primary' : 'badge-info' ?>"><?= e($jkDisplay) ?></span>
                                     <?php else: ?>
                                         <span style="color:#64748b;">-</span>
                                     <?php endif; ?>
                                 </td>
                                 <td>
                                     <div style="font-size:12px;color:#60a5fa;font-weight:600;"><?= e($agt['kode_anggota']) ?></div>
+                                    <div style="font-size:12px;color:#cbd5e1;font-family:monospace;">NPM: <?= e($agt['npm']) ?></div>
                                     <div style="font-size:12px;color:#94a3b8;">Angkatan <?= e((string)$agt['angkatan']) ?></div>
                                 </td>
                                 <td>

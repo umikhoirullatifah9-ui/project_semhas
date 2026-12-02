@@ -19,6 +19,11 @@ $idPeriode = (int)($periodeAktif['id_periode'] ?? 1);
 
 // Proses Presensi Mandiri Proker
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_presensi_proker'])) {
+    if (is_pembina_anggota($pdo, $idAnggota)) {
+        set_flash('info', 'Jabatan Pembina tidak termasuk dalam pencatatan absensi.');
+        header('Location: absen_proker.php');
+        exit;
+    }
     $idKegiatan = (int)($_POST['id_kegiatan'] ?? 0);
     $idProgja   = (int)($_POST['id_progja'] ?? 0);
     $statusKhd  = in_array($_POST['status_kehadiran'] ?? '', ['Hadir', 'Izin', 'Sakit']) ? $_POST['status_kehadiran'] : 'Hadir';

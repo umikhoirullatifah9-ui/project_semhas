@@ -1840,29 +1840,64 @@ textarea.form-control {
 }
 
 @media print {
-    body {
+    html, body {
         background: #fff !important;
         color: #000 !important;
-    }
-    .app-sidebar, .app-navbar, .app-footer, .no-print, .filter-bar, .action-btns {
-        display: none !important;
-    }
-    .app-main {
-        margin-left: 0 !important;
-    }
-    .app-content {
+        overflow: visible !important;
+        height: auto !important;
+        margin: 0 !important;
         padding: 0 !important;
     }
-    .card {
+    .app-sidebar, .sidebar-backdrop, .app-navbar, .app-footer, .no-print, .filter-bar, .action-btns, .alert {
+        display: none !important;
+    }
+    .app-layout, .app-main, .app-content {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        margin-left: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+    }
+    .card, .card-body {
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 0 !important;
         border: none !important;
         box-shadow: none !important;
+        overflow: visible !important;
     }
     .print-header {
         display: block !important;
     }
+    .table-responsive {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        overflow: visible !important;
+    }
+    .table {
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        border-collapse: collapse !important;
+    }
+    .table thead {
+        display: table-header-group !important;
+    }
+    .table tr {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+    }
     .table th, .table td {
         border: 1px solid #333 !important;
-        padding: 8px !important;
+        padding: 4px 6px !important;
+        color: #000 !important;
+        white-space: normal !important;
+        word-wrap: break-word !important;
+        overflow-wrap: anywhere !important;
+        font-size: 8.5pt !important;
     }
 }
 

@@ -23,6 +23,11 @@ if ($idAnggota > 0) {
 
 // Proses Presensi Mandiri Latihan
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_presensi'])) {
+    if (is_pembina_anggota($pdo, $idAnggota)) {
+        set_flash('info', 'Jabatan Pembina tidak termasuk dalam pencatatan absensi.');
+        header('Location: absen_latihan.php');
+        exit;
+    }
     $idKegiatan = (int)($_POST['id_kegiatan'] ?? 0);
     $statusKhd  = in_array($_POST['status_kehadiran'] ?? '', ['Hadir', 'Izin', 'Sakit']) ? $_POST['status_kehadiran'] : 'Hadir';
     $keterangan = trim($_POST['keterangan'] ?? '');
