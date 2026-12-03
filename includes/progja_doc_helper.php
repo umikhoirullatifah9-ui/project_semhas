@@ -111,7 +111,11 @@ function renderKopSuratDoc(?string $logoSrc): string
                 <div class="kop-instansi">KEMENTERIAN PENDIDIKAN TINGGI, SAINS, DAN TEKNOLOGI</div>
                 <div class="kop-kampus">POLITEKNIK NEGERI LAMPUNG</div>
                 <div class="kop-ukm">UNIT KEGIATAN MAHASISWA (UKM) OLAHRAGA</div>
-                <div class="kop-alamat">Sekretariat: Gedung PKM Lantai 2, Jl. Soekarno Hatta No.10 Rajabasa, Bandar Lampung</div>
+                <div class="kop-alamat">
+                    Alamat Jalan.Soekarno-Hata No.10 Rajabasa Bandar Lampung Telepon 0721 703995, Faxcimile 0721 787309<br>
+                    Laman : <a href="http://www.polinela.ac.id/" style="color:#1d4ed8;text-decoration:underline;">www.polinela.ac.id</a><br>
+                    Komplek Politeknik Negeri Lampung, Telp. (082178483020), Kode Pos 35144
+                </div>
             </td>
         </tr>
     </table>
@@ -213,7 +217,7 @@ function renderDocBaseStyles(bool $isDoc = false): string
         .kop-instansi { font-size: 10.5pt; font-weight: bold; letter-spacing: 0.4px; }
         .kop-kampus   { font-size: 13pt; font-weight: bold; letter-spacing: 0.5px; }
         .kop-ukm      { font-size: 12pt; font-weight: bold; color: #1e3a8a; }
-        .kop-alamat   { font-size: 9pt; color: #334155; margin-top: 2px; }
+        .kop-alamat   { font-size: 8.5pt; color: #334155; margin-top: 2px; line-height: 1.35; }
         .kop-garis    { border-top: 3px solid #0f172a; border-bottom: 1px solid #0f172a; height: 4px; margin: 10px 0 18px; }
         .doc-heading {
             text-align: center;

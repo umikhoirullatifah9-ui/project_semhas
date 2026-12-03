@@ -46,7 +46,11 @@ $q_prestasi = mysqli_query($conn, "
         <div style="text-align:center;border-bottom:3px double #0f172a;padding-bottom:16px;margin-bottom:24px;">
             <h2 style="font-size:20px;font-weight:800;text-transform:uppercase;color:#0f172a;">UNIT KEGIATAN MAHASISWA (UKM) OLAHRAGA</h2>
             <h3 style="font-size:17px;font-weight:700;color:#1d4ed8;">POLITEKNIK NEGERI LAMPUNG</h3>
-            <p style="font-size:13px;color:#475569;">Jl. Soekarno Hatta No.10, Rajabasa Raya, Kec. Rajabasa, Kota Bandar Lampung, Lampung 35144</p>
+            <p style="font-size:12.5px;color:#475569;line-height:1.45;margin-top:4px;">
+                Alamat Jalan.Soekarno-Hata No.10 Rajabasa Bandar Lampung Telepon 0721 703995, Faxcimile 0721 787309<br>
+                Laman : <a href="http://www.polinela.ac.id/" style="color:#1d4ed8;text-decoration:underline;">www.polinela.ac.id</a><br>
+                Komplek Politeknik Negeri Lampung, Telp. (082178483020), Kode Pos 35144
+            </p>
         </div>
 
         <h3 style="font-size:16px;font-weight:700;margin-bottom:12px;">I. Rekapitulasi Kehadiran (Absensi) Anggota pada Latihan Rutin &amp; Program Kerja</h3>
