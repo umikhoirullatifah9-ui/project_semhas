@@ -302,9 +302,9 @@ $flash = get_flash();
             width: 100%;
             max-width: 440px;
             padding: 38px 34px;
-            border-radius: 16px;
+            border-radius: 18px;
             border: 1px solid #e2e8f0;
-            box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.05);
+            box-shadow: 0 20px 40px -12px rgba(15, 23, 42, 0.14), 0 8px 16px -6px rgba(15, 23, 42, 0.06);
         }
         .auth-header {
             text-align: center;
@@ -357,11 +357,11 @@ $flash = get_flash();
         }
         .form-control {
             width: 100%;
-            height: 46px;
+            height: 48px;
             border: 1.5px solid #cbd5e1;
-            border-radius: 8px;
+            border-radius: 10px;
             padding: 10px 14px;
-            font-size: 14px;
+            font-size: 14.5px;
             color: #0f172a;
             background: #ffffff;
             box-sizing: border-box;
@@ -371,7 +371,7 @@ $flash = get_flash();
         }
         .form-control:focus {
             border-color: #2563eb;
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+            box-shadow: 0 0 0 3.5px rgba(37, 99, 235, 0.18);
         }
         .password-input-wrap {
             position: relative;
@@ -478,8 +478,27 @@ $flash = get_flash();
             }
             .auth-form-container {
                 min-height: 100vh;
-                background: #0f172a;
+                background: radial-gradient(circle at top center, #1e3a8a 0%, #0f172a 55%, #090d16 100%);
                 padding: 24px 16px;
+            }
+        }
+        @media (max-width: 480px) {
+            .auth-form-container {
+                padding: 18px 12px;
+            }
+            .auth-card {
+                padding: 26px 20px;
+                border-radius: 16px;
+            }
+            .auth-header img {
+                width: 60px;
+                height: 60px;
+            }
+            .auth-header h2 {
+                font-size: 18.5px;
+            }
+            .form-control {
+                font-size: 15px;
             }
         }
     </style>

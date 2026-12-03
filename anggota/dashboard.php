@@ -239,7 +239,7 @@ include dirname(__DIR__) . '/includes/header.php';
 }
 .metric-note {
     font-size: 11.5px;
-    color: #64748b;
+    color: #94a3b8;
 }
 
 /* Bento Split Grid */
@@ -353,12 +353,36 @@ include dirname(__DIR__) . '/includes/header.php';
         grid-template-columns: 1fr;
     }
 }
+@media (max-width: 768px) {
+    .dashboard-hero-banner {
+        padding: 20px 18px;
+        margin-bottom: 18px;
+    }
+}
 @media (max-width: 576px) {
     .metrics-row {
         grid-template-columns: 1fr;
+        gap: 12px;
     }
     .hero-title-text {
-        font-size: 20px;
+        font-size: 19px;
+    }
+    .hero-action-buttons {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        width: 100%;
+    }
+    .hero-action-buttons .btn {
+        width: 100%;
+        padding: 9px 10px;
+        font-size: 12px;
+        justify-content: center;
+    }
+    .schedule-item {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
     }
 }
 </style>

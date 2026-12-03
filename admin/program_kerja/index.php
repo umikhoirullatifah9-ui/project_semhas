@@ -63,41 +63,117 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
     exit;
 }
 
-// Handler: Hapus Program Kerja
+// Handler: Hapus Program Kerja (beserta kegiatan & dokumentasi LPJ terkait)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delete') {
     verify_csrf();
     $idHapus = (int)($_POST['id_progja'] ?? 0);
     if ($idHapus > 0) {
-        $stmtDel = $pdo->prepare("DELETE FROM program_kerja WHERE id_progja = :id");
-        $stmtDel->execute([':id' => $idHapus]);
-        set_flash('success', 'Data program kerja berhasil dihapus.');
+        $stmtInfo = $pdo->prepare("SELECT id_progja, kode_progja, id_kegiatan FROM program_kerja WHERE id_progja = :id LIMIT 1");
+        $stmtInfo->execute([':id' => $idHapus]);
+        $rowInfo = $stmtInfo->fetch();
+
+        if ($rowInfo) {
+            $idKeg = (int)($rowInfo['id_kegiatan'] ?? 0);
+            $kodeProgja = trim((string)($rowInfo['kode_progja'] ?? ''));
+
+            // Ambil file dokumentasi LPJ sebelum menghapus record
+            $fotoFiles = [];
+            try {
+                $stFotos = $pdo->prepare("SELECT file_foto FROM progja_dokumentasi_lpj WHERE id_progja = :pid");
+                $stFotos->execute([':pid' => $idHapus]);
+                $fotoFiles = $stFotos->fetchAll(PDO::FETCH_COLUMN);
+            } catch (PDOException $e) {
+                $fotoFiles = [];
+            }
+
+            $pdo->beginTransaction();
+            try {
+                if ($idKeg > 0) {
+                    $stAbs = $pdo->prepare("DELETE FROM absensi WHERE id_progja = :pid OR id_kegiatan = :kid");
+                    $stAbs->execute([':pid' => $idHapus, ':kid' => $idKeg]);
+                } else {
+                    $stAbs = $pdo->prepare("DELETE FROM absensi WHERE id_progja = :pid");
+                    $stAbs->execute([':pid' => $idHapus]);
+                }
+
+                try {
+                    $stDoc = $pdo->prepare("DELETE FROM progja_dokumentasi_lpj WHERE id_progja = :pid");
+                    $stDoc->execute([':pid' => $idHapus]);
+                } catch (PDOException $e) {}
+
+                try {
+                    $stPanDel = $pdo->prepare("DELETE FROM progja_kepanitiaan WHERE id_progja = :pid");
+                    $stPanDel->execute([':pid' => $idHapus]);
+                } catch (PDOException $e) {}
+
+                try {
+                    $stAngDel = $pdo->prepare("DELETE FROM progja_anggaran WHERE id_progja = :pid");
+                    $stAngDel->execute([':pid' => $idHapus]);
+                } catch (PDOException $e) {}
+
+                try {
+                    $stRkDel = $pdo->prepare("DELETE FROM progja_rangkaian_kegiatan WHERE id_progja = :pid");
+                    $stRkDel->execute([':pid' => $idHapus]);
+                } catch (PDOException $e) {}
+
+                $stmtDel = $pdo->prepare("DELETE FROM program_kerja WHERE id_progja = :id");
+                $stmtDel->execute([':id' => $idHapus]);
+
+                if ($idKeg > 0) {
+                    $stKegDel = $pdo->prepare("DELETE FROM kegiatan WHERE id_kegiatan = :kid");
+                    $stKegDel->execute([':kid' => $idKeg]);
+                } elseif ($kodeProgja !== '') {
+                    $stKegDel = $pdo->prepare("DELETE FROM kegiatan WHERE kode_kegiatan = :kode_keg AND jenis_kegiatan = 'Program Kerja'");
+                    $stKegDel->execute([':kode_keg' => 'KEG-' . $kodeProgja]);
+                }
+
+                $pdo->commit();
+
+                foreach ($fotoFiles as $fn) {
+                    $fn = trim((string)$fn);
+                    if ($fn !== '') {
+                        foreach (['/uploads/lpj_progja/', '/uploads/progja_lpj/'] as $subDir) {
+                            $pathFoto = ROOT_PATH . $subDir . basename($fn);
+                            if (is_file($pathFoto)) {
+                                @unlink($pathFoto);
+                            }
+                        }
+                    }
+                }
+            } catch (Exception $ex) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                throw $ex;
+            }
+        }
+
+        set_flash('success', 'Data program kerja dan kegiatan terkait berhasil dihapus.');
     }
     header('Location: index.php');
     exit;
 }
 
-// Filter Pencarian & Kategori
+// Filter Pencarian & Status
 $keyword      = trim($_GET['q'] ?? '');
 $statusFilter = trim($_GET['status'] ?? '');
-$divisiFilter = (int)($_GET['id_divisi'] ?? 0);
 
 $where = ["p.id_periode = :id_periode"];
 $params = [':id_periode' => (int)$periodeAktif['id_periode']];
 
 if ($keyword !== '') {
-    $where[] = "(p.nama_progja LIKE :kw1 OR p.kode_progja LIKE :kw2 OR p.penanggung_jawab LIKE :kw3 OR p.lokasi LIKE :kw4)";
+    $where[] = "(p.nama_progja LIKE :kw1 OR p.kode_progja LIKE :kw2 OR p.penanggung_jawab LIKE :kw3 OR p.lokasi LIKE :kw4 OR COALESCE(p.sumber_dana, '') LIKE :kw5 OR COALESCE(p.sasaran_peserta, '') LIKE :kw6 OR COALESCE(p.tema, '') LIKE :kw7)";
     $params[':kw1'] = "%{$keyword}%";
     $params[':kw2'] = "%{$keyword}%";
     $params[':kw3'] = "%{$keyword}%";
     $params[':kw4'] = "%{$keyword}%";
+    $params[':kw5'] = "%{$keyword}%";
+    $params[':kw6'] = "%{$keyword}%";
+    $params[':kw7'] = "%{$keyword}%";
 }
 if ($statusFilter !== '') {
     $where[] = "p.status = :status";
     $params[':status'] = $statusFilter;
-}
-if ($divisiFilter > 0) {
-    $where[] = "p.id_divisi = :div";
-    $params[':div'] = $divisiFilter;
 }
 
 $whereSql = 'WHERE ' . implode(' AND ', $where);
@@ -107,7 +183,8 @@ $stmtList = $pdo->prepare("
     SELECT p.*, d.nama_divisi,
            (SELECT COUNT(*) FROM absensi ab JOIN anggota ag ON ab.id_anggota = ag.id_anggota LEFT JOIN jabatan j ON ag.id_jabatan = j.id_jabatan WHERE (ab.id_progja = p.id_progja OR (p.id_kegiatan IS NOT NULL AND ab.id_kegiatan = p.id_kegiatan)) AND LOWER(COALESCE(j.nama_jabatan, '')) != 'pembina') AS total_absensi,
            (SELECT COUNT(*) FROM absensi ab JOIN anggota ag ON ab.id_anggota = ag.id_anggota LEFT JOIN jabatan j ON ag.id_jabatan = j.id_jabatan WHERE (ab.id_progja = p.id_progja OR (p.id_kegiatan IS NOT NULL AND ab.id_kegiatan = p.id_kegiatan)) AND ab.status_kehadiran = 'Hadir' AND LOWER(COALESCE(j.nama_jabatan, '')) != 'pembina') AS total_hadir,
-           (SELECT COUNT(*) FROM progja_dokumentasi_lpj fl WHERE fl.id_progja = p.id_progja AND TRIM(COALESCE(fl.keterangan_foto, '')) != '') AS total_foto_lpj
+           (SELECT COUNT(*) FROM progja_dokumentasi_lpj fl WHERE fl.id_progja = p.id_progja AND TRIM(COALESCE(fl.keterangan_foto, '')) != '') AS total_foto_lpj,
+           (SELECT COUNT(*) FROM progja_kepanitiaan pk WHERE pk.id_progja = p.id_progja) AS total_panitia
     FROM program_kerja p
     LEFT JOIN divisi d ON p.id_divisi = d.id_divisi
     {$whereSql}
@@ -128,9 +205,6 @@ $statStmt = $pdo->prepare("
 ");
 $statStmt->execute([':id_periode' => (int)$periodeAktif['id_periode']]);
 $stats = $statStmt->fetch() ?: ['total_proker' => 0, 'belum_terlaksana' => 0, 'sedang_terlaksana' => 0, 'sudah_terlaksana' => 0];
-
-// Ambil Opsi Divisi
-$divisiOptions = $pdo->query("SELECT id_divisi, nama_divisi FROM divisi ORDER BY nama_divisi ASC")->fetchAll();
 
 include dirname(__DIR__, 2) . '/includes/header.php';
 ?>
@@ -737,8 +811,8 @@ include dirname(__DIR__, 2) . '/includes/header.php';
     <div class="card-body" style="padding:0;">
         <form method="GET" action="" class="filter-bar" style="margin-bottom:0;">
             <div class="filter-group" style="flex:2;">
-                <label for="q">Cari Program Kerja / PJ / Lokasi</label>
-                <input type="text" id="q" name="q" class="form-control" placeholder="Ketik nama program kerja, PJ, atau kode..." value="<?= e($keyword) ?>">
+                <label for="q">Cari Program Kerja / PJ / Lokasi / Sumber Dana</label>
+                <input type="text" id="q" name="q" class="form-control" placeholder="Ketik nama proker, PJ, sasaran, atau sumber dana..." value="<?= e($keyword) ?>">
             </div>
 
             <div class="filter-group">
@@ -748,18 +822,6 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                     <option value="Belum Terlaksana" <?= $statusFilter === 'Belum Terlaksana' ? 'selected' : '' ?>>Belum Terlaksana</option>
                     <option value="Sedang Terlaksana" <?= $statusFilter === 'Sedang Terlaksana' ? 'selected' : '' ?>>Sedang Terlaksana</option>
                     <option value="Terlaksana" <?= $statusFilter === 'Terlaksana' ? 'selected' : '' ?>>Sudah Terlaksana</option>
-                </select>
-            </div>
-
-            <div class="filter-group">
-                <label for="id_divisi">Divisi Olahraga</label>
-                <select id="id_divisi" name="id_divisi" class="form-control">
-                    <option value="0">-- Semua Divisi / Umum --</option>
-                    <?php foreach ($divisiOptions as $dv): ?>
-                        <option value="<?= (int)$dv['id_divisi'] ?>" <?= $divisiFilter === (int)$dv['id_divisi'] ? 'selected' : '' ?>>
-                            <?= e($dv['nama_divisi']) ?>
-                        </option>
-                    <?php endforeach; ?>
                 </select>
             </div>
 
@@ -791,7 +853,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
             <thead>
                 <tr>
                     <th style="min-width:240px;max-width:310px;">Nama Program Kerja</th>
-                    <th style="min-width:120px;">Divisi</th>
+                    <th style="min-width:170px;">Sasaran &amp; Sumber Dana</th>
                     <th style="min-width:135px;">Tanggal Pelaksanaan</th>
                     <th style="min-width:145px;">Lokasi</th>
                     <th style="min-width:155px;">Status</th>
@@ -825,9 +887,18 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                                 <a href="detail.php?id=<?= (int)$row['id_progja'] ?>" class="proker-name-link">
                                     <?= e($row['nama_progja']) ?>
                                 </a>
+                                <?php if (!empty($row['tema'])): ?>
+                                    <div style="font-size:12px;color:#93c5fd;font-style:italic;margin:2px 0 4px;">
+                                        Tema: &ldquo;<?= e($row['tema']) ?>&rdquo;
+                                    </div>
+                                <?php endif; ?>
                                 <div class="proker-pj-meta">
                                     <i class="fa-solid fa-user-tie"></i>
                                     <span>PJ: <strong class="proker-pj-name"><?= e($row['penanggung_jawab']) ?></strong></span>
+                                    &bull;
+                                    <a href="detail.php?id=<?= (int)$row['id_progja'] ?>#kepanitiaan" style="color:#38bdf8;font-weight:600;text-decoration:none;" title="Kelola Susunan Kepanitiaan">
+                                        <i class="fa-solid fa-people-group"></i> Panitia: <?= (int)($row['total_panitia'] ?? 0) ?>
+                                    </a>
                                 </div>
                                 <?php if (!empty($row['target_kegiatan'])): ?>
                                     <div class="proker-target-text">
@@ -836,12 +907,20 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                                     </div>
                                 <?php endif; ?>
                             </td>
-                            <td style="min-width:120px;">
-                                <?php if ($row['nama_divisi']): ?>
-                                    <span class="badge badge-info"><?= e($row['nama_divisi']) ?></span>
-                                <?php else: ?>
-                                    <span class="badge badge-secondary">Umum (UKM)</span>
-                                <?php endif; ?>
+                            <td style="min-width:170px;">
+                                <span class="badge badge-info">
+                                    <?= !empty($row['sasaran_peserta']) ? e($row['sasaran_peserta']) : 'Semua Anggota Aktif' ?>
+                                </span>
+                                <div style="font-size:12px;color:#cbd5e1;margin-top:6px;display:flex;align-items:flex-start;gap:6px;">
+                                    <i class="fa-solid fa-wallet" style="color:#fbbf24;margin-top:2px;"></i>
+                                    <span><?= !empty($row['sumber_dana']) ? e($row['sumber_dana']) : '-' ?></span>
+                                </div>
+                                <div style="font-size:12px;margin-top:4px;">
+                                    <a href="detail.php?id=<?= (int)$row['id_progja'] ?>#anggaran" style="color:#34d399;font-weight:600;text-decoration:none;" title="Kelola Anggaran / RAB">
+                                        <i class="fa-solid fa-money-bill-wave"></i>
+                                        <?= (int)($row['anggaran_biaya'] ?? 0) > 0 ? e(format_rupiah($row['anggaran_biaya'])) : 'Atur RAB' ?>
+                                    </a>
+                                </div>
                             </td>
                             <td style="min-width:135px;">
                                 <div class="proker-schedule-main">

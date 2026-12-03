@@ -161,7 +161,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
         <div class="card-header">
             <div>
                 <h3 class="card-title">Formulir Pencatatan Kehadiran: <?= e($selectedKegiatan['nama_kegiatan']) ?></h3>
-                <div style="font-size:12.5px;color:#64748b;margin-top:3px;">
+                <div style="font-size:12.5px;color:#94a3b8;margin-top:3px;">
                     Tanggal: <strong><?= format_tanggal($selectedKegiatan['tanggal'], true) ?></strong> &bull;
                     Lokasi: <strong><?= e($selectedKegiatan['lokasi']) ?></strong> &bull;
                     Divisi Utama: <span class="badge badge-info"><?= e($selectedKegiatan['nama_divisi'] ?? 'Semua Divisi') ?></span>
@@ -197,7 +197,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                                 <td><?= $i + 1 ?></td>
                                 <td>
                                     <strong><?= e($ag['npm']) ?></strong>
-                                    <div style="font-size:11.5px;color:#64748b;"><?= e($ag['kode_anggota']) ?></div>
+                                    <div style="font-size:11.5px;color:#94a3b8;"><?= e($ag['kode_anggota']) ?></div>
                                 </td>
                                 <td>
                                     <strong><?= e($ag['nama_lengkap']) ?></strong>
@@ -231,7 +231,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                 </table>
             </div>
 
-            <div class="card-body" style="border-top:1px solid #e2e8f0;display:flex;justify-content:flex-end;">
+            <div class="card-body" style="border-top:1px solid rgba(255,255,255,0.08);display:flex;justify-content:flex-end;">
                 <button type="submit" class="btn btn-primary btn-lg">Simpan Absensi Latihan Rutin</button>
             </div>
         </form>

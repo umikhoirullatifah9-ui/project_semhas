@@ -170,8 +170,8 @@ include dirname(__DIR__, 2) . '/includes/header.php';
 
 <div class="page-header-bar">
     <div>
-        <div style="font-size:12.5px;color:#64748b;margin-bottom:4px;">
-            <a href="<?= BASE_URL ?>/admin/program_kerja/index.php" style="color:#2563eb;">Program Kerja Angkatan 2024</a>
+        <div style="font-size:12.5px;color:#94a3b8;margin-bottom:4px;">
+            <a href="<?= BASE_URL ?>/admin/program_kerja/index.php" style="color:#60a5fa;">Program Kerja Angkatan 2024</a>
             <span>/</span>
             <span>Absensi Program Kerja</span>
         </div>

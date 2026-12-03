@@ -230,6 +230,89 @@ function getDBConnection(): PDO
                         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
                     ");
                 }
+
+                // Pastikan kolom tema, sasaran_peserta & sumber_dana tersedia pada tabel program_kerja
+                $progjaCols = $pdo->query("SHOW COLUMNS FROM `program_kerja`")->fetchAll(PDO::FETCH_COLUMN);
+                if (!in_array('tema', $progjaCols, true)) {
+                    $pdo->exec("ALTER TABLE `program_kerja` ADD COLUMN `tema` VARCHAR(255) NULL AFTER `nama_progja`");
+                }
+                if (!in_array('sasaran_peserta', $progjaCols, true)) {
+                    $pdo->exec("ALTER TABLE `program_kerja` ADD COLUMN `sasaran_peserta` VARCHAR(150) NULL AFTER `penanggung_jawab`");
+                }
+                if (!in_array('sumber_dana', $progjaCols, true)) {
+                    $pdo->exec("ALTER TABLE `program_kerja` ADD COLUMN `sumber_dana` VARCHAR(150) NULL AFTER `lokasi`");
+                }
+                if (!in_array('anggaran_biaya', $progjaCols, true)) {
+                    $pdo->exec("ALTER TABLE `program_kerja` ADD COLUMN `anggaran_biaya` BIGINT UNSIGNED NULL DEFAULT NULL AFTER `sumber_dana`");
+                }
+
+                // Pastikan tabel progja_kepanitiaan tersedia untuk susunan kepanitiaan Program Kerja
+                $checkPanitia = $pdo->query("SHOW TABLES LIKE 'progja_kepanitiaan'");
+                if ($checkPanitia && $checkPanitia->rowCount() === 0) {
+                    $pdo->exec("
+                        CREATE TABLE IF NOT EXISTS `progja_kepanitiaan` (
+                          `id_panitia` INT AUTO_INCREMENT PRIMARY KEY,
+                          `id_progja` INT NOT NULL,
+                          `id_anggota` INT NOT NULL,
+                          `jabatan_panitia` VARCHAR(100) NOT NULL,
+                          `urutan` INT NOT NULL DEFAULT 10,
+                          `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                          CONSTRAINT `fk_panitia_progja` FOREIGN KEY (`id_progja`) REFERENCES `program_kerja`(`id_progja`) ON DELETE CASCADE ON UPDATE CASCADE,
+                          CONSTRAINT `fk_panitia_anggota` FOREIGN KEY (`id_anggota`) REFERENCES `anggota`(`id_anggota`) ON DELETE CASCADE ON UPDATE CASCADE,
+                          UNIQUE KEY `uk_panitia_progja_anggota` (`id_progja`, `id_anggota`),
+                          INDEX `idx_panitia_progja_urutan` (`id_progja`, `urutan`, `jabatan_panitia`)
+                        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+                    ");
+                }
+
+                // Pastikan tabel progja_anggaran tersedia untuk Rencana Anggaran Biaya (RAB) Program Kerja
+                $checkAnggaran = $pdo->query("SHOW TABLES LIKE 'progja_anggaran'");
+                if ($checkAnggaran && $checkAnggaran->rowCount() === 0) {
+                    $pdo->exec("
+                        CREATE TABLE IF NOT EXISTS `progja_anggaran` (
+                          `id_anggaran` INT AUTO_INCREMENT PRIMARY KEY,
+                          `id_progja` INT NOT NULL,
+                          `kategori_biaya` VARCHAR(100) NOT NULL DEFAULT 'UMUM',
+                          `uraian_kebutuhan` VARCHAR(200) NOT NULL,
+                          `volume` VARCHAR(50) NOT NULL DEFAULT '1',
+                          `satuan` VARCHAR(50) NOT NULL DEFAULT 'Unit',
+                          `harga_satuan` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+                          `subtotal` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+                          `keterangan` VARCHAR(150) NULL,
+                          `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                          CONSTRAINT `fk_anggaran_progja` FOREIGN KEY (`id_progja`) REFERENCES `program_kerja`(`id_progja`) ON DELETE CASCADE ON UPDATE CASCADE,
+                          INDEX `idx_anggaran_progja` (`id_progja`)
+                        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+                    ");
+                }
+                $angCols = $pdo->query("SHOW COLUMNS FROM `progja_anggaran`")->fetchAll(PDO::FETCH_COLUMN);
+                if (!in_array('kategori_biaya', $angCols, true)) {
+                    $pdo->exec("ALTER TABLE `progja_anggaran` ADD COLUMN `kategori_biaya` VARCHAR(100) NOT NULL DEFAULT 'UMUM' AFTER `id_progja`");
+                }
+                $volCol = $pdo->query("SHOW COLUMNS FROM `progja_anggaran` LIKE 'volume'")->fetch();
+                if ($volCol && stripos((string)($volCol['Type'] ?? ''), 'varchar') === false) {
+                    $pdo->exec("ALTER TABLE `progja_anggaran` MODIFY COLUMN `volume` VARCHAR(50) NOT NULL DEFAULT '1'");
+                }
+
+                // Pastikan tabel progja_rangkaian_kegiatan tersedia untuk Rundown / Rangkaian Kegiatan Program Kerja
+                $checkRangkaian = $pdo->query("SHOW TABLES LIKE 'progja_rangkaian_kegiatan'");
+                if ($checkRangkaian && $checkRangkaian->rowCount() === 0) {
+                    $pdo->exec("
+                        CREATE TABLE IF NOT EXISTS `progja_rangkaian_kegiatan` (
+                          `id_rangkaian` INT AUTO_INCREMENT PRIMARY KEY,
+                          `id_progja` INT NOT NULL,
+                          `hari_tanggal` VARCHAR(120) NOT NULL DEFAULT '',
+                          `tempat` VARCHAR(150) NOT NULL DEFAULT '',
+                          `waktu` VARCHAR(60) NOT NULL DEFAULT '',
+                          `acara` TEXT NOT NULL,
+                          `keterangan` VARCHAR(200) NULL,
+                          `urutan` INT NOT NULL DEFAULT 1,
+                          `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                          CONSTRAINT `fk_rangkaian_progja` FOREIGN KEY (`id_progja`) REFERENCES `program_kerja`(`id_progja`) ON DELETE CASCADE ON UPDATE CASCADE,
+                          INDEX `idx_rangkaian_progja` (`id_progja`, `urutan`, `id_rangkaian`)
+                        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+                    ");
+                }
             } catch (Exception $migEx) {
                 // Abaikan jika migrasi tabel gagal sementara
             }
@@ -661,5 +744,242 @@ function is_pembina_anggota(PDO $pdo, int $idAnggota): bool
     } catch (PDOException $e) {
         return false;
     }
+}
+
+/**
+ * Menghitung jumlah anggota aktif UKM Olahraga (tidak termasuk Pembina)
+ */
+function hitung_anggota_aktif_peserta(PDO $pdo): int
+{
+    try {
+        return (int)$pdo->query("
+            SELECT COUNT(*)
+            FROM anggota a
+            LEFT JOIN jabatan j ON a.id_jabatan = j.id_jabatan
+            WHERE a.status_keanggotaan = 'Aktif'
+              AND LOWER(COALESCE(j.nama_jabatan, '')) != 'pembina'
+        ")->fetchColumn();
+    } catch (PDOException $e) {
+        return 0;
+    }
+}
+
+/**
+ * Menentukan nomor urut hierarki jabatan kepanitiaan Program Kerja
+ */
+function urutan_jabatan_panitia(string $jabatan): int
+{
+    $j = strtolower(trim($jabatan));
+    if ($j === '') {
+        return 20;
+    }
+    if (strpos($j, 'wakil') !== false && strpos($j, 'ketua') !== false) {
+        return 2;
+    }
+    if (strpos($j, 'ketua') !== false) {
+        return 1;
+    }
+    if (strpos($j, 'sekretaris') !== false || strpos($j, 'sekertaris') !== false) {
+        return 3;
+    }
+    if (strpos($j, 'bendahara') !== false) {
+        return 4;
+    }
+    if (strpos($j, 'acara') !== false) {
+        return 10;
+    }
+    if (strpos($j, 'kesekretariatan') !== false || strpos($j, 'kestari') !== false) {
+        return 11;
+    }
+    if (strpos($j, 'perlengkapan') !== false || strpos($j, 'perkap') !== false || strpos($j, 'sarpras') !== false) {
+        return 12;
+    }
+    if (strpos($j, 'humas') !== false || strpos($j, 'publikasi') !== false) {
+        return 13;
+    }
+    if (strpos($j, 'pdd') !== false || strpos($j, 'dokumentasi') !== false || strpos($j, 'dekorasi') !== false) {
+        return 14;
+    }
+    if (strpos($j, 'konsumsi') !== false) {
+        return 15;
+    }
+    if (strpos($j, 'keamanan') !== false || strpos($j, 'p3k') !== false || strpos($j, 'medis') !== false || strpos($j, 'kesehatan') !== false) {
+        return 16;
+    }
+    return 20;
+}
+
+/**
+ * Mengubah string nominal Rupiah (misal "Rp 1.500.000") menjadi integer
+ */
+function parse_rupiah($raw): int
+{
+    $digits = preg_replace('/[^0-9]/', '', (string)($raw ?? ''));
+    return $digits === '' ? 0 : (int)$digits;
+}
+
+/**
+ * Memformat angka menjadi string Rupiah rapi (misal "Rp 1.500.000")
+ */
+function format_rupiah($nominal): string
+{
+    $angka = (int)($nominal ?? 0);
+    return 'Rp ' . number_format($angka, 0, ',', '.');
+}
+
+/**
+ * Mengubah teks volume fleksibel (misal "115", "0, 5", "1/4", "1, 1/4", "1 1/2") menjadi angka desimal
+ */
+function parse_volume_numeric($raw): float
+{
+    $s = trim((string)($raw ?? ''));
+    if ($s === '') {
+        return 0.0;
+    }
+    $s = preg_replace('/\s+/', ' ', $s);
+
+    // Format campuran: "1, 1/4", "1 1/4", "1,1/4"
+    if (preg_match('/^(\d+(?:[.,]\d+)?)\s*(?:,|\s)\s*(\d+)\s*\/\s*(\d+)$/', $s, $m)) {
+        $whole = (float)str_replace(',', '.', $m[1]);
+        $num   = (float)$m[2];
+        $den   = (float)$m[3];
+        return $den > 0 ? ($whole + ($num / $den)) : $whole;
+    }
+
+    // Format pecahan: "1/4", "1 / 2"
+    if (preg_match('/^(\d+(?:\s*[.,]\s*\d+)?)\s*\/\s*(\d+(?:\s*[.,]\s*\d+)?)$/', $s, $m)) {
+        $num = (float)str_replace(',', '.', preg_replace('/\s+/', '', $m[1]));
+        $den = (float)str_replace(',', '.', preg_replace('/\s+/', '', $m[2]));
+        return $den > 0 ? ($num / $den) : 0.0;
+    }
+
+    // Format desimal / angka biasa (dukung spasi setelah koma/titik: "0, 5", "1,14", "2.5")
+    $norm = str_replace(',', '.', preg_replace('/\s*([.,])\s*/', '$1', $s));
+    if (is_numeric($norm)) {
+        return max(0.0, (float)$norm);
+    }
+
+    return 0.0;
+}
+
+/**
+ * Memformat teks kolom Acara Rangkaian Kegiatan agar baris berawalan '-', '*', atau '•' tampil sebagai bullet list rapi.
+ */
+function format_acara_rangkaian_html($raw): string
+{
+    $lines = preg_split('/\r\n|\r|\n/', (string)($raw ?? ''));
+    if (!$lines) {
+        return '-';
+    }
+
+    $html = '';
+    $inList = false;
+    $hasContent = false;
+
+    foreach ($lines as $line) {
+        $trimmed = trim($line);
+        if ($trimmed === '') {
+            continue;
+        }
+        $hasContent = true;
+
+        if (preg_match('/^\s*(?:[-*]|•)\s*(.+)$/u', $line, $m)) {
+            $itemText = trim($m[1]);
+            if ($itemText === '') {
+                continue;
+            }
+            if (!$inList) {
+                $html .= '<ul style="margin:3px 0 3px 18px;padding:0;list-style-type:disc;">';
+                $inList = true;
+            }
+            $html .= '<li>' . e($itemText) . '</li>';
+        } else {
+            if ($inList) {
+                $html .= '</ul>';
+                $inList = false;
+            }
+            $html .= '<div>' . e($trimmed) . '</div>';
+        }
+    }
+
+    if ($inList) {
+        $html .= '</ul>';
+    }
+
+    return $hasContent ? $html : '-';
+}
+
+/**
+ * Menghitung rowspan otomatis untuk kolom Hari/Tanggal, Tempat, dan Keterangan pada tabel Rangkaian Kegiatan.
+ * Nilai > 0 menandakan jumlah rowspan; 0 menandakan sel tertutup oleh sel di atasnya.
+ */
+function hitung_rowspan_rangkaian(array $rows): array
+{
+    $n = count($rows);
+    if ($n === 0) {
+        return [];
+    }
+
+    $spans = [];
+    $hari = [];
+    $tempat = [];
+    $ket = [];
+
+    for ($i = 0; $i < $n; $i++) {
+        $hari[$i]   = trim((string)($rows[$i]['hari_tanggal'] ?? ''));
+        $tempat[$i] = trim((string)($rows[$i]['tempat'] ?? ''));
+        $ket[$i]    = trim((string)($rows[$i]['keterangan'] ?? ''));
+        $spans[$i]  = ['hari' => 1, 'tempat' => 1, 'ket' => 1];
+    }
+
+    // Merge consecutive non-empty Hari/Tanggal
+    $i = 0;
+    while ($i < $n) {
+        if ($hari[$i] !== '') {
+            $len = 1;
+            while ($i + $len < $n && $hari[$i + $len] === $hari[$i]) {
+                $spans[$i + $len]['hari'] = 0;
+                $len++;
+            }
+            $spans[$i]['hari'] = $len;
+            $i += $len;
+        } else {
+            $i++;
+        }
+    }
+
+    // Merge consecutive non-empty Tempat within the same Hari/Tanggal group
+    $i = 0;
+    while ($i < $n) {
+        if ($tempat[$i] !== '') {
+            $len = 1;
+            while ($i + $len < $n && $hari[$i + $len] === $hari[$i] && $tempat[$i + $len] === $tempat[$i]) {
+                $spans[$i + $len]['tempat'] = 0;
+                $len++;
+            }
+            $spans[$i]['tempat'] = $len;
+            $i += $len;
+        } else {
+            $i++;
+        }
+    }
+
+    // Merge consecutive non-empty Keterangan within the same Hari/Tanggal AND Tempat group
+    $i = 0;
+    while ($i < $n) {
+        if ($ket[$i] !== '') {
+            $len = 1;
+            while ($i + $len < $n && $hari[$i + $len] === $hari[$i] && $tempat[$i + $len] === $tempat[$i] && $ket[$i + $len] === $ket[$i]) {
+                $spans[$i + $len]['ket'] = 0;
+                $len++;
+            }
+            $spans[$i]['ket'] = $len;
+            $i += $len;
+        } else {
+            $i++;
+        }
+    }
+
+    return $spans;
 }
 

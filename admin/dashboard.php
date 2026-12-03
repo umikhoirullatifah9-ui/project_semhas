@@ -162,6 +162,33 @@ include dirname(__DIR__) . '/includes/header.php';
     background: linear-gradient(90deg, #2563eb, #38bdf8);
     border-radius: 999px;
 }
+@media (max-width: 768px) {
+    .admin-hero-banner {
+        padding: 18px;
+        gap: 16px;
+        margin-bottom: 18px;
+    }
+    .admin-hero-banner h2 {
+        font-size: 19px !important;
+    }
+    .chart-box {
+        height: 220px;
+    }
+}
+@media (max-width: 576px) {
+    .admin-hero-banner .action-btns {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        width: 100%;
+    }
+    .admin-hero-banner .action-btns .btn {
+        width: 100%;
+        padding: 9px 10px;
+        font-size: 12px;
+        justify-content: center;
+    }
+}
 </style>
 
 <!-- 1. EXECUTIVE CONTROL BANNER -->

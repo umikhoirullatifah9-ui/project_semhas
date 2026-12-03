@@ -101,6 +101,10 @@ $cssUrl    = (defined('BASE_URL') && BASE_URL !== '') ? BASE_URL . '/assets/css/
         }
         html {
             scroll-behavior: smooth;
+            overflow-x: clip;
+        }
+        section[id], div[id] {
+            scroll-margin-top: 84px;
         }
         body.landing-body {
             margin: 0;
@@ -110,6 +114,7 @@ $cssUrl    = (defined('BASE_URL') && BASE_URL !== '') ? BASE_URL . '/assets/css/
             color: #0f172a;
             line-height: 1.5;
             -webkit-font-smoothing: antialiased;
+            overflow-x: clip;
         }
 
         .landing-container {
@@ -121,14 +126,14 @@ $cssUrl    = (defined('BASE_URL') && BASE_URL !== '') ? BASE_URL . '/assets/css/
 
         /* 1. NAVBAR PORTAL */
         .landing-navbar {
-            background: #0f172a;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            background: rgba(15, 23, 42, 0.9);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
             padding: 14px 0;
             position: sticky;
             top: 0;
             z-index: 1000;
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
         }
         .nav-flex {
             display: flex;
@@ -263,7 +268,7 @@ $cssUrl    = (defined('BASE_URL') && BASE_URL !== '') ? BASE_URL . '/assets/css/
         }
         .hero-text h1 {
             font-family: 'Poppins', sans-serif;
-            font-size: 38px;
+            font-size: clamp(24px, 3.8vw, 40px);
             font-weight: 800;
             line-height: 1.22;
             color: #ffffff;
@@ -445,8 +450,8 @@ $cssUrl    = (defined('BASE_URL') && BASE_URL !== '') ? BASE_URL . '/assets/css/
         }
         .cabor-card:hover {
             transform: translateY(-4px);
-            box-shadow: 0 14px 28px -4px rgba(15, 23, 42, 0.1);
-            border-color: #cbd5e1;
+            box-shadow: 0 14px 28px -4px rgba(37, 99, 235, 0.14);
+            border-color: #93c5fd;
         }
         .cabor-card-header {
             display: flex;
@@ -512,7 +517,8 @@ $cssUrl    = (defined('BASE_URL') && BASE_URL !== '') ? BASE_URL . '/assets/css/
         }
         .agenda-card:hover {
             transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+            box-shadow: 0 6px 16px rgba(37, 99, 235, 0.12);
+            border-color: #93c5fd;
         }
         .agenda-date-box {
             width: 58px;
@@ -564,7 +570,8 @@ $cssUrl    = (defined('BASE_URL') && BASE_URL !== '') ? BASE_URL . '/assets/css/
         }
         .prestasi-item-card:hover {
             transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+            box-shadow: 0 6px 16px rgba(37, 99, 235, 0.12);
+            border-color: #93c5fd;
         }
         .prestasi-thumb {
             width: 64px;
@@ -1004,8 +1011,8 @@ $cssUrl    = (defined('BASE_URL') && BASE_URL !== '') ? BASE_URL . '/assets/css/
             .landing-section {
                 padding: 48px 0;
             }
-            .hero-text h1 {
-                font-size: 28px;
+            .landing-hero {
+                padding: 52px 0 60px;
             }
             .landing-grid-3 {
                 grid-template-columns: 1fr;
@@ -1014,17 +1021,30 @@ $cssUrl    = (defined('BASE_URL') && BASE_URL !== '') ? BASE_URL . '/assets/css/
             .hero-stats-panel {
                 gap: 12px;
             }
+            .section-heading {
+                margin-bottom: 32px;
+            }
             .section-heading h2, .section-heading-left h2 {
                 font-size: 22px;
             }
         }
 
-        @media (max-width: 480px) {
+        @media (max-width: 576px) {
             .landing-container {
                 padding: 0 16px;
             }
-            .hero-text h1 {
-                font-size: 24px;
+            .cabor-card {
+                padding: 20px;
+            }
+            .footer-inner {
+                justify-content: center;
+                text-align: center;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .landing-hero {
+                padding: 40px 0 48px;
             }
             .hero-actions {
                 flex-direction: column;
@@ -1034,8 +1054,12 @@ $cssUrl    = (defined('BASE_URL') && BASE_URL !== '') ? BASE_URL . '/assets/css/
                 width: 100%;
                 justify-content: center;
             }
-            .hero-stats-panel {
-                grid-template-columns: 1fr;
+            .hero-stat-card {
+                padding: 15px 13px;
+                gap: 10px;
+            }
+            .hero-stat-num {
+                font-size: 23px;
             }
             .agenda-card {
                 flex-direction: column;
@@ -1045,6 +1069,12 @@ $cssUrl    = (defined('BASE_URL') && BASE_URL !== '') ? BASE_URL . '/assets/css/
                 height: 42px;
                 flex-direction: row;
                 gap: 8px;
+            }
+        }
+
+        @media (max-width: 380px) {
+            .hero-stats-panel {
+                grid-template-columns: 1fr;
             }
         }
     </style>

@@ -236,7 +236,7 @@ if ($isDoc) {
                     <th style="width:30px;">No</th>
                     <th style="width:90px;">Kode</th>
                     <th>Nama Program Kerja &amp; PJ</th>
-                    <th style="width:95px;">Divisi</th>
+                    <th style="width:125px;">Sasaran &amp; Dana</th>
                     <th style="width:105px;">Tanggal</th>
                     <th style="width:88px;">Status</th>
                     <th style="width:88px;">Absensi (H/I/S/A)</th>
@@ -255,9 +255,18 @@ if ($isDoc) {
                             <td><?= e($pk['kode_progja']) ?></td>
                             <td>
                                 <strong><?= e($pk['nama_progja']) ?></strong><br>
+                                <?php if (!empty($pk['tema'])): ?>
+                                    <span style="font-size:9.5pt;font-style:italic;color:#1e3a8a;">Tema: &ldquo;<?= e($pk['tema']) ?>&rdquo;</span><br>
+                                <?php endif; ?>
                                 <span style="font-size:9.5pt;color:#475569;">PJ: <?= e($pk['penanggung_jawab']) ?> &bull; <?= e($pk['lokasi']) ?></span>
                             </td>
-                            <td><?= e($pk['nama_divisi'] ?: 'Umum') ?></td>
+                            <td>
+                                <div><?= !empty($pk['sasaran_peserta']) ? e($pk['sasaran_peserta']) : 'Semua Anggota Aktif' ?></div>
+                                <div style="font-size:9pt;color:#475569;">Dana: <?= !empty($pk['sumber_dana']) ? e($pk['sumber_dana']) : '-' ?></div>
+                                <?php if ((int)($pk['anggaran_biaya'] ?? 0) > 0): ?>
+                                    <div style="font-size:9pt;color:#059669;font-weight:600;">Anggaran: <?= e(format_rupiah($pk['anggaran_biaya'])) ?></div>
+                                <?php endif; ?>
+                            </td>
                             <td>
                                 <?= format_tanggal($pk['tanggal_mulai']) ?>
                                 <?php if ($pk['tanggal_selesai'] !== $pk['tanggal_mulai']): ?>

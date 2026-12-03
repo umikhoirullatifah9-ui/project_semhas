@@ -20,7 +20,6 @@ $idPeriode = (int)($periodeAktif['id_periode'] ?? 1);
 
 // Filter
 $statusFilter = trim($_GET['status'] ?? '');
-$divisiFilter = (int)($_GET['id_divisi'] ?? 0);
 $keyword      = trim($_GET['q'] ?? '');
 
 $where = ["p.id_periode = :id_periode"];
@@ -30,16 +29,15 @@ if ($statusFilter !== '') {
     $where[] = "p.status = :status";
     $params[':status'] = $statusFilter;
 }
-if ($divisiFilter > 0) {
-    $where[] = "p.id_divisi = :div";
-    $params[':div'] = $divisiFilter;
-}
 if ($keyword !== '') {
-    $where[] = "(p.nama_progja LIKE :kw1 OR p.kode_progja LIKE :kw2 OR p.penanggung_jawab LIKE :kw3 OR p.lokasi LIKE :kw4)";
+    $where[] = "(p.nama_progja LIKE :kw1 OR p.kode_progja LIKE :kw2 OR p.penanggung_jawab LIKE :kw3 OR p.lokasi LIKE :kw4 OR COALESCE(p.sumber_dana, '') LIKE :kw5 OR COALESCE(p.sasaran_peserta, '') LIKE :kw6 OR COALESCE(p.tema, '') LIKE :kw7)";
     $params[':kw1'] = "%{$keyword}%";
     $params[':kw2'] = "%{$keyword}%";
     $params[':kw3'] = "%{$keyword}%";
     $params[':kw4'] = "%{$keyword}%";
+    $params[':kw5'] = "%{$keyword}%";
+    $params[':kw6'] = "%{$keyword}%";
+    $params[':kw7'] = "%{$keyword}%";
 }
 
 $whereSql = 'WHERE ' . implode(' AND ', $where);
@@ -60,6 +58,61 @@ $stmtList = $pdo->prepare("
 $params[':id_agt'] = $idAnggota;
 $stmtList->execute($params);
 $prokerList = $stmtList->fetchAll();
+
+// Ambil Susunan Kepanitiaan per Program Kerja
+$panitiaByProgja = [];
+$myPanitiaRole   = [];
+if (!empty($prokerList)) {
+    try {
+        $progjaIds = array_map(function ($r) { return (int)$r['id_progja']; }, $prokerList);
+        $inList    = implode(',', array_unique(array_filter($progjaIds)));
+        if ($inList !== '') {
+            $stPanAll = $pdo->query("
+                SELECT pk.id_progja, pk.id_anggota, pk.jabatan_panitia, a.nama_lengkap, d.nama_divisi
+                FROM progja_kepanitiaan pk
+                JOIN anggota a ON pk.id_anggota = a.id_anggota
+                LEFT JOIN divisi d ON a.id_divisi = d.id_divisi
+                WHERE pk.id_progja IN ({$inList})
+                ORDER BY pk.urutan ASC, pk.jabatan_panitia ASC, a.nama_lengkap ASC
+            ");
+            if ($stPanAll) {
+                foreach ($stPanAll->fetchAll() as $panRow) {
+                    $pid = (int)$panRow['id_progja'];
+                    $panitiaByProgja[$pid][] = $panRow;
+                    if ((int)$panRow['id_anggota'] === $idAnggota) {
+                        $myPanitiaRole[$pid] = $panRow['jabatan_panitia'];
+                    }
+                }
+            }
+        }
+    } catch (PDOException $e) {
+        $panitiaByProgja = [];
+    }
+}
+
+// Ambil Rangkaian Kegiatan (Rundown Acara) per Program Kerja
+$rangkaianByProgja = [];
+if (!empty($prokerList)) {
+    try {
+        $progjaIdsRk = array_map(function ($r) { return (int)$r['id_progja']; }, $prokerList);
+        $inListRk    = implode(',', array_unique(array_filter($progjaIdsRk)));
+        if ($inListRk !== '') {
+            $stRkAll = $pdo->query("
+                SELECT id_progja, hari_tanggal, tempat, waktu, acara, keterangan
+                FROM progja_rangkaian_kegiatan
+                WHERE id_progja IN ({$inListRk})
+                ORDER BY urutan ASC, id_rangkaian ASC
+            ");
+            if ($stRkAll) {
+                foreach ($stRkAll->fetchAll() as $rkRow) {
+                    $rangkaianByProgja[(int)$rkRow['id_progja']][] = $rkRow;
+                }
+            }
+        }
+    } catch (PDOException $e) {
+        $rangkaianByProgja = [];
+    }
+}
 
 // Hitung Statistik Kontribusi Pribadi Anggota Login
 $stmtStat = $pdo->prepare("
@@ -97,8 +150,6 @@ if ($totalEvaluasi === 0) {
     $myKategori = 'Tidak Hadir';
     $myKatBadge = 'badge-danger';
 }
-
-$divisiOptions = $pdo->query("SELECT id_divisi, nama_divisi FROM divisi ORDER BY nama_divisi ASC")->fetchAll();
 
 include dirname(__DIR__) . '/includes/header.php';
 ?>
@@ -182,7 +233,7 @@ include dirname(__DIR__) . '/includes/header.php';
         <form method="GET" action="program_kerja.php" class="filter-bar" style="margin-bottom:0;">
             <div class="filter-group" style="flex:2;">
                 <label for="q">Cari Program Kerja</label>
-                <input type="text" id="q" name="q" class="form-control" placeholder="Nama program kerja, lokasi, atau penanggung jawab..." value="<?= e($keyword) ?>">
+                <input type="text" id="q" name="q" class="form-control" placeholder="Nama proker, lokasi, PJ, atau sumber dana..." value="<?= e($keyword) ?>">
             </div>
 
             <div class="filter-group">
@@ -192,18 +243,6 @@ include dirname(__DIR__) . '/includes/header.php';
                     <option value="Belum Terlaksana" <?= $statusFilter === 'Belum Terlaksana' ? 'selected' : '' ?>>Belum Terlaksana</option>
                     <option value="Sedang Terlaksana" <?= $statusFilter === 'Sedang Terlaksana' ? 'selected' : '' ?>>Sedang Terlaksana</option>
                     <option value="Terlaksana" <?= $statusFilter === 'Terlaksana' ? 'selected' : '' ?>>Terlaksana (Selesai)</option>
-                </select>
-            </div>
-
-            <div class="filter-group">
-                <label for="id_divisi">Divisi Olahraga</label>
-                <select id="id_divisi" name="id_divisi" class="form-control">
-                    <option value="0">-- Semua Divisi / Umum --</option>
-                    <?php foreach ($divisiOptions as $dv): ?>
-                        <option value="<?= (int)$dv['id_divisi'] ?>" <?= $divisiFilter === (int)$dv['id_divisi'] ? 'selected' : '' ?>>
-                            <?= e($dv['nama_divisi']) ?>
-                        </option>
-                    <?php endforeach; ?>
                 </select>
             </div>
 
@@ -233,7 +272,7 @@ include dirname(__DIR__) . '/includes/header.php';
                 <tr>
                     <th style="width:48px;text-align:center;">No</th>
                     <th>Program Kerja &amp; Target</th>
-                    <th>Divisi &amp; PJ</th>
+                    <th>Sasaran Peserta, PJ &amp; Dana</th>
                     <th>Jadwal Pelaksanaan</th>
                     <th>Lokasi</th>
                     <th>Status Proker</th>
@@ -267,6 +306,11 @@ include dirname(__DIR__) . '/includes/header.php';
                                 <div style="font-weight:700;color:#f8fafc;font-size:14px;">
                                     <?= e($pk['nama_progja']) ?>
                                 </div>
+                                <?php if (!empty($pk['tema'])): ?>
+                                    <div style="font-size:12px;color:#93c5fd;font-style:italic;margin-top:3px;">
+                                        Tema: &ldquo;<?= e($pk['tema']) ?>&rdquo;
+                                    </div>
+                                <?php endif; ?>
                                 <?php if (!empty($pk['target_kegiatan'])): ?>
                                     <div style="font-size:12px;color:#94a3b8;margin-top:4px;display:flex;align-items:flex-start;gap:6px;">
                                         <i class="fa-solid fa-bullseye" style="color:#64748b;font-size:11px;margin-top:3px;"></i>
@@ -275,10 +319,69 @@ include dirname(__DIR__) . '/includes/header.php';
                                 <?php endif; ?>
                             </td>
                             <td>
-                                <span class="badge badge-info"><?= $pk['nama_divisi'] ? e($pk['nama_divisi']) : 'Tingkat UKM (Umum)' ?></span>
+                                <span class="badge badge-info"><?= !empty($pk['sasaran_peserta']) ? e($pk['sasaran_peserta']) : 'Semua Anggota Aktif' ?></span>
                                 <div style="font-size:12px;color:#cbd5e1;margin-top:4px;">
                                     PJ: <strong><?= e($pk['penanggung_jawab']) ?></strong>
                                 </div>
+                                <?php if (!empty($pk['sumber_dana'])): ?>
+                                    <div style="font-size:11.5px;color:#fbbf24;margin-top:2px;">
+                                        Dana: <?= e($pk['sumber_dana']) ?>
+                                    </div>
+                                <?php endif; ?>
+                                <?php if ((int)($pk['anggaran_biaya'] ?? 0) > 0): ?>
+                                    <div style="font-size:11.5px;color:#34d399;font-weight:600;margin-top:2px;">
+                                        Anggaran: <?= e(format_rupiah($pk['anggaran_biaya'])) ?>
+                                    </div>
+                                <?php endif; ?>
+                                <?php
+                                $pidCur = (int)$pk['id_progja'];
+                                $panItems = $panitiaByProgja[$pidCur] ?? [];
+                                ?>
+                                <?php if (!empty($myPanitiaRole[$pidCur])): ?>
+                                    <div style="margin-top:4px;">
+                                        <span class="badge badge-primary" style="font-size:11px;">Panitia Anda: <?= e($myPanitiaRole[$pidCur]) ?></span>
+                                    </div>
+                                <?php endif; ?>
+                                <?php if (!empty($panItems)): ?>
+                                    <details style="margin-top:5px;font-size:11.5px;color:#cbd5e1;">
+                                        <summary style="cursor:pointer;color:#38bdf8;font-weight:600;">Susunan Panitia (<?= count($panItems) ?> orang)</summary>
+                                        <ul style="margin:6px 0 0;padding-left:16px;line-height:1.45;">
+                                            <?php foreach ($panItems as $pi): ?>
+                                                <li><strong><?= e($pi['jabatan_panitia']) ?>:</strong> <?= e($pi['nama_lengkap']) ?></li>
+                                            <?php endforeach; ?>
+                                        </ul>
+                                    </details>
+                                <?php endif; ?>
+                                <?php $rkItemsAng = $rangkaianByProgja[$pidCur] ?? []; ?>
+                                <?php if (!empty($rkItemsAng)): ?>
+                                    <details style="margin-top:5px;font-size:11.5px;color:#cbd5e1;">
+                                        <summary style="cursor:pointer;color:#c4b5fd;font-weight:600;">Rangkaian Kegiatan (<?= count($rkItemsAng) ?> agenda)</summary>
+                                        <div style="margin-top:6px;overflow-x:auto;">
+                                            <table style="width:100%;border-collapse:collapse;font-size:11px;background:rgba(15,23,42,0.55);">
+                                                <thead>
+                                                    <tr>
+                                                        <th style="border:1px solid rgba(148,163,184,0.25);padding:4px 6px;color:#cbd5e1;">Hari/Tgl</th>
+                                                        <th style="border:1px solid rgba(148,163,184,0.25);padding:4px 6px;color:#cbd5e1;">Tempat</th>
+                                                        <th style="border:1px solid rgba(148,163,184,0.25);padding:4px 6px;color:#cbd5e1;">Waktu</th>
+                                                        <th style="border:1px solid rgba(148,163,184,0.25);padding:4px 6px;color:#cbd5e1;">Acara</th>
+                                                        <th style="border:1px solid rgba(148,163,184,0.25);padding:4px 6px;color:#cbd5e1;">Ket</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    <?php foreach ($rkItemsAng as $rka): ?>
+                                                        <tr>
+                                                            <td style="border:1px solid rgba(148,163,184,0.2);padding:4px 6px;vertical-align:top;"><?= e($rka['hari_tanggal'] ?: '-') ?></td>
+                                                            <td style="border:1px solid rgba(148,163,184,0.2);padding:4px 6px;vertical-align:top;"><?= e($rka['tempat'] ?: '-') ?></td>
+                                                            <td style="border:1px solid rgba(148,163,184,0.2);padding:4px 6px;vertical-align:top;white-space:nowrap;color:#38bdf8;"><?= e($rka['waktu'] ?: '-') ?></td>
+                                                            <td style="border:1px solid rgba(148,163,184,0.2);padding:4px 6px;vertical-align:top;"><?= format_acara_rangkaian_html($rka['acara']) ?></td>
+                                                            <td style="border:1px solid rgba(148,163,184,0.2);padding:4px 6px;vertical-align:top;"><?= e(($rka['keterangan'] ?? '') !== '' ? $rka['keterangan'] : '-') ?></td>
+                                                        </tr>
+                                                    <?php endforeach; ?>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </details>
+                                <?php endif; ?>
                             </td>
                             <td>
                                 <div style="font-weight:600;font-size:13px;color:#f1f5f9;">

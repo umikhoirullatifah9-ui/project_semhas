@@ -23,33 +23,158 @@ if ($lastCode && preg_match('/PRJ-2024-(\d+)/', $lastCode, $m)) {
 }
 $autoKode = sprintf('PRJ-2024-%03d', $nextNum);
 
+// Hitung jumlah anggota aktif (non-Pembina) untuk pilihan sasaran peserta
+$totalAnggotaAktif = hitung_anggota_aktif_peserta($pdo);
+$labelSemuaAktif   = 'Semua Anggota Aktif (' . $totalAnggotaAktif . ' orang)';
+
 $errors = [];
 $namaProgja      = '';
+$tema            = '';
 $kodeProgja      = $autoKode;
-$deskripsi       = '';
 $penanggungJawab = '';
-$idDivisi        = 0;
+$sasaranMode     = 'semua_aktif';
+$sasaranCustom   = '';
 $tanggalMulai    = date('Y-m-d');
 $tanggalSelesai  = date('Y-m-d');
 $lokasi          = '';
+$sumberDana      = '';
 $targetKegiatan  = '';
-$keterangan      = '';
 $statusProgja    = 'Belum Terlaksana';
+$rabSections     = [
+    'PDD' => [
+        ['uraian' => 'Banner', 'harga' => 0, 'volume' => 1, 'satuan' => 'Buah'],
+    ],
+    'BELANJA SEWA' => [
+        ['uraian' => 'Kamera', 'harga' => 0, 'volume' => 1, 'satuan' => 'Buah'],
+    ],
+    'KESEKRETARIATAN' => [
+        ['uraian' => 'Isi Pena', 'harga' => 0, 'volume' => 1, 'satuan' => 'Buah'],
+    ],
+];
+$rkGroups        = [
+    ['hari' => '', 'tempat' => '', 'items' => [['waktu' => '', 'acara' => '', 'keterangan' => '']]],
+];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
 
     $namaProgja      = trim($_POST['nama_progja'] ?? '');
+    $tema            = trim($_POST['tema'] ?? '');
     $kodeProgja      = strtoupper(trim($_POST['kode_progja'] ?? ''));
-    $deskripsi       = trim($_POST['deskripsi'] ?? '');
     $penanggungJawab = trim($_POST['penanggung_jawab'] ?? '');
-    $idDivisi        = (int)($_POST['id_divisi'] ?? 0);
+    $sasaranMode     = ($_POST['sasaran_mode'] ?? 'semua_aktif') === 'custom' ? 'custom' : 'semua_aktif';
+    $sasaranCustom   = trim($_POST['sasaran_peserta_custom'] ?? '');
+    $sasaranPeserta  = $sasaranMode === 'custom' ? $sasaranCustom : $labelSemuaAktif;
     $tanggalMulai    = trim($_POST['tanggal_mulai'] ?? '');
     $tanggalSelesai  = trim($_POST['tanggal_selesai'] ?? '');
     $lokasi          = trim($_POST['lokasi'] ?? '');
+    $sumberDana      = trim($_POST['sumber_dana'] ?? '');
     $targetKegiatan  = trim($_POST['target_kegiatan'] ?? '');
-    $keterangan      = trim($_POST['keterangan'] ?? '');
     $statusProgja    = trim($_POST['status'] ?? 'Belum Terlaksana');
+
+    $postKat    = $_POST['rab_kategori'] ?? [];
+    $postUraian = $_POST['rab_uraian'] ?? [];
+    $postVol    = $_POST['rab_volume'] ?? [];
+    $postSat    = $_POST['rab_satuan'] ?? [];
+    $postHarga  = $_POST['rab_harga'] ?? [];
+    $rabSections   = [];
+    $rabValidRows  = [];
+    $totalAnggaran = 0;
+
+    if (is_array($postUraian)) {
+        foreach ($postUraian as $idx => $uRaw) {
+            $k = strtoupper(trim((string)($postKat[$idx] ?? 'UMUM')));
+            if ($k === '') {
+                $k = 'UMUM';
+            }
+            $u = trim((string)$uRaw);
+            $v = trim((string)($postVol[$idx] ?? '1'));
+            if ($v === '') {
+                $v = '1';
+            }
+            $s = trim((string)($postSat[$idx] ?? 'Buah'));
+            if ($s === '') {
+                $s = 'Buah';
+            }
+            $h = parse_rupiah($postHarga[$idx] ?? '');
+            if ($u === '' && $h === 0) {
+                continue;
+            }
+            $rabSections[$k][] = ['uraian' => $u, 'harga' => $h, 'volume' => $v, 'satuan' => $s];
+            if ($u === '' && $h > 0) {
+                $errors[] = 'Keterangan / nama kebutuhan wajib diisi untuk setiap item yang memiliki harga.';
+                continue;
+            }
+            $sub = (int)round(parse_volume_numeric($v) * $h);
+            $totalAnggaran += $sub;
+            $rabValidRows[] = [
+                'kategori' => $k,
+                'uraian'   => $u,
+                'volume'   => $v,
+                'satuan'   => $s,
+                'harga'    => $h,
+                'sub'      => $sub,
+            ];
+        }
+    }
+    if (empty($rabSections)) {
+        $rabSections = [
+            'PDD' => [['uraian' => 'Banner', 'harga' => 0, 'volume' => 1, 'satuan' => 'Buah']],
+            'BELANJA SEWA' => [['uraian' => 'Kamera', 'harga' => 0, 'volume' => 1, 'satuan' => 'Buah']],
+            'KESEKRETARIATAN' => [['uraian' => 'Isi Pena', 'harga' => 0, 'volume' => 1, 'satuan' => 'Buah']],
+        ];
+    }
+
+    $postRkHari   = $_POST['rk_hari'] ?? [];
+    $postRkTempat = $_POST['rk_tempat'] ?? [];
+    $postRkWaktu  = $_POST['rk_waktu'] ?? [];
+    $postRkAcara  = $_POST['rk_acara'] ?? [];
+    $postRkKet    = $_POST['rk_keterangan'] ?? [];
+    $rkGroups     = [];
+    $rkValidRows  = [];
+
+    if (is_array($postRkAcara)) {
+        foreach ($postRkAcara as $rIdx => $rAcaraRaw) {
+            $rHari   = trim((string)($postRkHari[$rIdx] ?? ''));
+            $rTempat = trim((string)($postRkTempat[$rIdx] ?? ''));
+            $rWaktu  = trim((string)($postRkWaktu[$rIdx] ?? ''));
+            $rAcara  = trim((string)$rAcaraRaw);
+            $rKet    = trim((string)($postRkKet[$rIdx] ?? ''));
+
+            if ($rWaktu === '' && $rAcara === '' && $rKet === '') {
+                continue;
+            }
+            if ($rAcara === '' && $rWaktu !== '') {
+                $errors[] = 'Kolom Acara pada Rangkaian Kegiatan wajib diisi untuk setiap baris yang memiliki waktu.';
+            }
+
+            $lastIdx = count($rkGroups) - 1;
+            if ($lastIdx < 0 || $rkGroups[$lastIdx]['hari'] !== $rHari || $rkGroups[$lastIdx]['tempat'] !== $rTempat) {
+                $rkGroups[] = ['hari' => $rHari, 'tempat' => $rTempat, 'items' => []];
+                $lastIdx = count($rkGroups) - 1;
+            }
+            $rkGroups[$lastIdx]['items'][] = [
+                'waktu'      => $rWaktu,
+                'acara'      => $rAcara,
+                'keterangan' => $rKet,
+            ];
+
+            if ($rAcara !== '') {
+                $rkValidRows[] = [
+                    'hari'       => $rHari,
+                    'tempat'     => $rTempat,
+                    'waktu'      => $rWaktu,
+                    'acara'      => $rAcara,
+                    'keterangan' => $rKet,
+                ];
+            }
+        }
+    }
+    if (empty($rkGroups)) {
+        $rkGroups = [
+            ['hari' => '', 'tempat' => '', 'items' => [['waktu' => '', 'acara' => '', 'keterangan' => '']]],
+        ];
+    }
 
     if ($namaProgja === '') {
         $errors[] = 'Nama program kerja wajib diisi.';
@@ -60,6 +185,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($penanggungJawab === '') {
         $errors[] = 'Penanggung jawab kegiatan wajib diisi.';
     }
+    if ($sasaranMode === 'custom' && $sasaranCustom === '') {
+        $errors[] = 'Jumlah sasaran peserta custom wajib diisi.';
+    }
     if ($tanggalMulai === '' || $tanggalSelesai === '') {
         $errors[] = 'Tanggal mulai dan selesai wajib ditentukan.';
     } elseif ($tanggalSelesai < $tanggalMulai) {
@@ -67,6 +195,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($lokasi === '') {
         $errors[] = 'Lokasi kegiatan wajib diisi.';
+    }
+    if ($sumberDana === '') {
+        $errors[] = 'Sumber dana program kerja wajib diisi.';
     }
 
     // Cek duplikasi kode_progja
@@ -91,40 +222,80 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $stmtKeg = $pdo->prepare("
                 INSERT INTO kegiatan (kode_kegiatan, nama_kegiatan, jenis_kegiatan, id_divisi, tanggal, waktu_mulai, waktu_selesai, lokasi, deskripsi, status_kegiatan)
-                VALUES (:kode, :nama, 'Program Kerja', :div, :tgl, '08:00:00', '17:00:00', :lok, :desk, :st)
+                VALUES (:kode, :nama, 'Program Kerja', NULL, :tgl, '08:00:00', '17:00:00', :lok, '', :st)
             ");
             $stmtKeg->execute([
                 ':kode' => $kodeKegiatan,
                 ':nama' => $namaProgja,
-                ':div'  => $idDivisi > 0 ? $idDivisi : null,
                 ':tgl'  => $tanggalMulai,
                 ':lok'  => $lokasi,
-                ':desk' => $deskripsi,
                 ':st'   => $stKeg
             ]);
             $idKegiatanBaru = (int)$pdo->lastInsertId();
 
             // 2. Simpan Program Kerja ke tabel program_kerja
             $stmtPrj = $pdo->prepare("
-                INSERT INTO program_kerja (id_periode, kode_progja, nama_progja, deskripsi, penanggung_jawab, id_divisi, tanggal_mulai, tanggal_selesai, lokasi, target_kegiatan, keterangan, status, id_kegiatan)
-                VALUES (:id_per, :kode, :nama, :desk, :pj, :div, :tm, :ts, :lok, :tgt, :ket, :st, :id_keg)
+                INSERT INTO program_kerja (id_periode, kode_progja, nama_progja, tema, deskripsi, penanggung_jawab, sasaran_peserta, id_divisi, tanggal_mulai, tanggal_selesai, lokasi, sumber_dana, anggaran_biaya, target_kegiatan, keterangan, status, id_kegiatan)
+                VALUES (:id_per, :kode, :nama, :tema, '', :pj, :sasaran, NULL, :tm, :ts, :lok, :dana, :anggaran, :tgt, '', :st, :id_keg)
             ");
             $stmtPrj->execute([
-                ':id_per' => $idPeriode,
-                ':kode'   => $kodeProgja,
-                ':nama'   => $namaProgja,
-                ':desk'   => $deskripsi,
-                ':pj'     => $penanggungJawab,
-                ':div'    => $idDivisi > 0 ? $idDivisi : null,
-                ':tm'     => $tanggalMulai,
-                ':ts'     => $tanggalSelesai,
-                ':lok'    => $lokasi,
-                ':tgt'    => $targetKegiatan,
-                ':ket'    => $keterangan,
-                ':st'     => $statusProgja,
-                ':id_keg' => $idKegiatanBaru
+                ':id_per'   => $idPeriode,
+                ':kode'     => $kodeProgja,
+                ':nama'     => $namaProgja,
+                ':tema'     => $tema !== '' ? $tema : null,
+                ':pj'       => $penanggungJawab,
+                ':sasaran'  => $sasaranPeserta,
+                ':tm'       => $tanggalMulai,
+                ':ts'       => $tanggalSelesai,
+                ':lok'      => $lokasi,
+                ':dana'     => $sumberDana,
+                ':anggaran' => $totalAnggaran > 0 ? $totalAnggaran : null,
+                ':tgt'      => $targetKegiatan,
+                ':st'       => $statusProgja,
+                ':id_keg'   => $idKegiatanBaru
             ]);
             $idProgjaBaru = (int)$pdo->lastInsertId();
+
+            // 3. Simpan rincian item anggaran biaya (RAB) per kategori
+            if (!empty($rabValidRows)) {
+                $stmtRab = $pdo->prepare("
+                    INSERT INTO progja_anggaran (id_progja, kategori_biaya, uraian_kebutuhan, volume, satuan, harga_satuan, subtotal, keterangan)
+                    VALUES (:pid, :kat, :uraian, :vol, :sat, :hrg, :sub, NULL)
+                ");
+                foreach ($rabValidRows as $rr) {
+                    if ($rr['harga'] <= 0 && $rr['uraian'] !== '') {
+                        continue;
+                    }
+                    $stmtRab->execute([
+                        ':pid'    => $idProgjaBaru,
+                        ':kat'    => $rr['kategori'],
+                        ':uraian' => $rr['uraian'],
+                        ':vol'    => $rr['volume'],
+                        ':sat'    => $rr['satuan'],
+                        ':hrg'    => $rr['harga'],
+                        ':sub'    => $rr['sub'],
+                    ]);
+                }
+            }
+
+            // 4. Simpan Rangkaian Kegiatan (Rundown Acara)
+            if (!empty($rkValidRows)) {
+                $stmtRk = $pdo->prepare("
+                    INSERT INTO progja_rangkaian_kegiatan (id_progja, hari_tanggal, tempat, waktu, acara, keterangan, urutan)
+                    VALUES (:pid, :hari, :tempat, :waktu, :acara, :ket, :urut)
+                ");
+                foreach ($rkValidRows as $rIdx => $rkRow) {
+                    $stmtRk->execute([
+                        ':pid'    => $idProgjaBaru,
+                        ':hari'   => $rkRow['hari'],
+                        ':tempat' => $rkRow['tempat'],
+                        ':waktu'  => $rkRow['waktu'],
+                        ':acara'  => $rkRow['acara'],
+                        ':ket'    => $rkRow['keterangan'] !== '' ? $rkRow['keterangan'] : null,
+                        ':urut'   => $rIdx + 1,
+                    ]);
+                }
+            }
 
             $pdo->commit();
             set_flash('success', "Program kerja '{$namaProgja}' berhasil ditambahkan ke kepengurusan Angkatan 2024.");
@@ -136,9 +307,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
-
-// Opsi Divisi
-$divisiOptions = $pdo->query("SELECT id_divisi, nama_divisi FROM divisi ORDER BY nama_divisi ASC")->fetchAll();
 
 include dirname(__DIR__, 2) . '/includes/header.php';
 ?>
@@ -195,22 +363,39 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                     <input type="text" id="nama_progja" name="nama_progja" class="form-control" value="<?= e($namaProgja) ?>" required placeholder="Contoh: Turnamen Futsal Polinela Cup 2024">
                 </div>
 
+                <div class="form-group" style="grid-column: 1 / -1;">
+                    <label for="tema">Tema Kegiatan</label>
+                    <input type="text" id="tema" name="tema" class="form-control" value="<?= e($tema) ?>" placeholder="Contoh: Membangun Solidaritas dan Sportivitas Menuju UKM Olahraga Berprestasi">
+                    <small style="color:#94a3b8;font-size:11.5px;display:block;margin-top:4px;">Opsional — tema resmi kegiatan yang akan tercantum pada daftar proker, proposal pengajuan, dan LPJ.</small>
+                </div>
+
                 <div class="form-group">
                     <label for="penanggung_jawab">Penanggung Jawab (PJ) <span style="color:#e11d48;">*</span></label>
                     <input type="text" id="penanggung_jawab" name="penanggung_jawab" class="form-control" value="<?= e($penanggungJawab) ?>" required placeholder="Nama pengurus atau koordinator kegiatan">
                 </div>
 
                 <div class="form-group">
-                    <label for="id_divisi">Divisi Cabang Olahraga</label>
-                    <select id="id_divisi" name="id_divisi" class="form-control">
-                        <option value="0">-- Tingkat UKM / Seluruh Divisi (Umum) --</option>
-                        <?php foreach ($divisiOptions as $dv): ?>
-                            <option value="<?= (int)$dv['id_divisi'] ?>" <?= $idDivisi === (int)$dv['id_divisi'] ? 'selected' : '' ?>>
-                                <?= e($dv['nama_divisi']) ?>
-                            </option>
-                        <?php endforeach; ?>
+                    <label for="sasaran_mode">Jumlah Sasaran Peserta <span style="color:#e11d48;">*</span></label>
+                    <select id="sasaran_mode" name="sasaran_mode" class="form-control" onchange="toggleSasaranCustom()">
+                        <option value="semua_aktif" <?= $sasaranMode === 'semua_aktif' ? 'selected' : '' ?>>
+                            <?= e($labelSemuaAktif) ?>
+                        </option>
+                        <option value="custom" <?= $sasaranMode === 'custom' ? 'selected' : '' ?>>
+                            Custom (Ketik Sendiri)
+                        </option>
                     </select>
-                    <small style="color:#64748b;font-size:11.5px;">Pilih cabang divisi jika proker spesifik cabor tertentu.</small>
+                    <div id="sasaranCustomWrap" style="margin-top:8px;display:<?= $sasaranMode === 'custom' ? 'block' : 'none' ?>;">
+                        <input
+                            type="text"
+                            id="sasaran_peserta_custom"
+                            name="sasaran_peserta_custom"
+                            class="form-control"
+                            value="<?= e($sasaranCustom) ?>"
+                            placeholder="Contoh: 150 orang / Pengurus &amp; Delegasi UKM"
+                            <?= $sasaranMode === 'custom' ? 'required' : '' ?>
+                        >
+                    </div>
+                    <small style="color:#94a3b8;font-size:11.5px;display:block;margin-top:4px;">Pilih seluruh anggota aktif atau ketik target jumlah/kelompok peserta secara custom.</small>
                 </div>
 
                 <div class="form-group">
@@ -223,24 +408,397 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                     <input type="date" id="tanggal_selesai" name="tanggal_selesai" class="form-control" value="<?= e($tanggalSelesai) ?>" required>
                 </div>
 
-                <div class="form-group" style="grid-column: 1 / -1;">
+                <div class="form-group">
                     <label for="lokasi">Lokasi Kegiatan <span style="color:#e11d48;">*</span></label>
-                    <input type="text" id="lokasi" name="lokasi" class="form-control" value="<?= e($lokasi) ?>" required placeholder="Contoh: GOR Futsal Kampus Polinela / Hall Bulu Tangkis">
+                    <input type="text" id="lokasi" name="lokasi" class="form-control" value="<?= e($lokasi) ?>" required placeholder="Contoh: GOR Futsal Kampus Polinela / Lembah Durian">
+                </div>
+
+                <div class="form-group">
+                    <label for="sumber_dana">Sumber Dana <span style="color:#e11d48;">*</span></label>
+                    <input type="text" id="sumber_dana" name="sumber_dana" list="sumberDanaOptions" class="form-control" value="<?= e($sumberDana) ?>" required placeholder="Contoh: Kas UKM Olahraga / Dana Kemahasiswaan Polinela">
+                    <datalist id="sumberDanaOptions">
+                        <option value="Kas UKM Olahraga">
+                        <option value="Dana Kemahasiswaan / DIPA Polinela">
+                        <option value="Kas UKM Olahraga &amp; Iuran Peserta">
+                        <option value="Iuran Peserta / Kontribusi Anggota">
+                        <option value="Sponsor &amp; Donatur">
+                    </datalist>
+                    <small style="color:#94a3b8;font-size:11.5px;display:block;margin-top:4px;">Pilih saran atau ketik sumber dana sesuai pengajuan anggaran kegiatan.</small>
+                </div>
+
+                <!-- Builder Rincian Anggaran Biaya Multi-Tabel Kategori + Total Keseluruhan -->
+                <div class="form-group" style="grid-column: 1 / -1;">
+                    <style>
+                        .rab-builder-box {
+                            background: rgba(15, 23, 42, 0.58);
+                            border: 1px solid rgba(56, 189, 248, 0.25);
+                            border-radius: 12px;
+                            padding: 16px;
+                        }
+                        .rab-builder-head {
+                            display: flex;
+                            align-items: center;
+                            justify-content: space-between;
+                            flex-wrap: wrap;
+                            gap: 10px;
+                            margin-bottom: 14px;
+                        }
+                        .rab-section-card {
+                            background: rgba(11, 19, 38, 0.65);
+                            border: 1px solid rgba(148, 163, 184, 0.22);
+                            border-radius: 12px;
+                            padding: 14px;
+                            margin-bottom: 14px;
+                        }
+                        .rab-section-head {
+                            display: flex;
+                            align-items: center;
+                            justify-content: space-between;
+                            flex-wrap: wrap;
+                            gap: 10px;
+                            padding-bottom: 10px;
+                            margin-bottom: 10px;
+                            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+                        }
+                        .rab-section-title-wrap {
+                            display: flex;
+                            align-items: center;
+                            gap: 8px;
+                            flex: 1;
+                            min-width: 200px;
+                        }
+                        .rab-kat-input {
+                            max-width: 280px;
+                            font-weight: 700;
+                            text-transform: uppercase;
+                            letter-spacing: 0.4px;
+                            color: #38bdf8 !important;
+                            height: 38px !important;
+                        }
+                        .rab-row-header {
+                            display: grid;
+                            grid-template-columns: 2.1fr 1.25fr 96px 100px 130px 40px;
+                            gap: 8px;
+                            padding: 0 4px 6px;
+                            font-size: 11px;
+                            font-weight: 700;
+                            color: #94a3b8;
+                            text-transform: uppercase;
+                        }
+                        .rab-row-grid {
+                            display: grid;
+                            grid-template-columns: 2.1fr 1.25fr 96px 100px 130px 40px;
+                            gap: 8px;
+                            align-items: center;
+                            margin-bottom: 8px;
+                        }
+                        .rab-sub-cell {
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #34d399;
+                            text-align: right;
+                            padding: 0 6px;
+                            white-space: nowrap;
+                        }
+                        .rab-del-btn {
+                            width: 38px;
+                            height: 40px;
+                            padding: 0;
+                            display: inline-flex;
+                            align-items: center;
+                            justify-content: center;
+                            border-radius: 8px;
+                        }
+                        .rab-section-footer {
+                            display: flex;
+                            align-items: center;
+                            justify-content: space-between;
+                            flex-wrap: wrap;
+                            gap: 8px;
+                            margin-top: 8px;
+                            padding-top: 10px;
+                            border-top: 1px dashed rgba(255, 255, 255, 0.12);
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #e2e8f0;
+                        }
+                        .rab-total-bar {
+                            display: flex;
+                            align-items: center;
+                            justify-content: space-between;
+                            flex-wrap: wrap;
+                            gap: 10px;
+                            margin-top: 14px;
+                            padding: 13px 16px;
+                            border-radius: 10px;
+                            background: rgba(16, 185, 129, 0.14);
+                            border: 1px solid rgba(16, 185, 129, 0.35);
+                        }
+                        @media (max-width: 768px) {
+                            .rab-row-header {
+                                display: none;
+                            }
+                            .rab-row-grid {
+                                grid-template-columns: 1fr 1fr;
+                                background: rgba(15, 23, 42, 0.72);
+                                border: 1px solid rgba(255, 255, 255, 0.08);
+                                border-radius: 10px;
+                                padding: 10px;
+                            }
+                            .rab-col-uraian,
+                            .rab-col-harga {
+                                grid-column: 1 / -1;
+                            }
+                            .rab-sub-cell {
+                                text-align: left;
+                                padding-left: 2px;
+                            }
+                            .rab-del-btn {
+                                justify-self: end;
+                            }
+                        }
+                        .rk-group-card {
+                            background: rgba(15, 23, 42, 0.78);
+                            border: 1px solid rgba(56, 189, 248, 0.25);
+                            border-radius: 10px;
+                            padding: 12px 14px;
+                            margin-bottom: 12px;
+                        }
+                        .rk-group-head {
+                            display: grid;
+                            grid-template-columns: 1fr 1fr auto;
+                            gap: 10px;
+                            align-items: end;
+                            padding-bottom: 10px;
+                            margin-bottom: 10px;
+                            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+                        }
+                        .rk-row-header {
+                            display: grid;
+                            grid-template-columns: 150px 1fr 200px 40px;
+                            gap: 8px;
+                            padding: 0 4px 6px;
+                            font-size: 11px;
+                            font-weight: 700;
+                            color: #94a3b8;
+                            text-transform: uppercase;
+                        }
+                        .rk-row-grid {
+                            display: grid;
+                            grid-template-columns: 150px 1fr 200px 40px;
+                            gap: 8px;
+                            align-items: start;
+                            margin-bottom: 8px;
+                        }
+                        @media (max-width: 768px) {
+                            .rk-group-head {
+                                grid-template-columns: 1fr;
+                            }
+                            .rk-row-header {
+                                display: none;
+                            }
+                            .rk-row-grid {
+                                grid-template-columns: 1fr;
+                                background: rgba(15, 23, 42, 0.72);
+                                border: 1px solid rgba(255, 255, 255, 0.08);
+                                border-radius: 10px;
+                                padding: 10px;
+                            }
+                        }
+                    </style>
+
+                    <div class="rab-builder-box">
+                        <div class="rab-builder-head">
+                            <div>
+                                <label style="margin:0;color:#f8fafc;font-size:13.5px;">Rincian Anggaran Biaya per Tabel Kategori (PDD, Belanja Sewa, dll.)</label>
+                                <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Isi kebutuhan biaya di tiap tabel kategori &mdash; otomatis menghitung Total per Kategori dan Total Keseluruhan di Proposal.</div>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-primary" onclick="addRabCategory()">
+                                <i class="fa-solid fa-table"></i> + Tambah Tabel Kategori
+                            </button>
+                        </div>
+
+                        <div id="rabSectionsContainer">
+                            <?php foreach ($rabSections as $katNama => $items): ?>
+                                <?php $secTot = 0; ?>
+                                <div class="rab-section-card">
+                                    <div class="rab-section-head">
+                                        <div class="rab-section-title-wrap">
+                                            <span style="font-size:11.5px;color:#94a3b8;font-weight:700;white-space:nowrap;">NAMA TABEL:</span>
+                                            <input type="text" class="form-control rab-kat-input" list="rabKategoriSuggestions" value="<?= e($katNama) ?>" placeholder="Contoh: PDD / BELANJA SEWA" oninput="syncSectionKategori(this)">
+                                        </div>
+                                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                            <button type="button" class="btn btn-sm btn-outline" onclick="addRabRowToSection(this)">
+                                                <i class="fa-solid fa-plus"></i> Tambah Item
+                                            </button>
+                                            <button type="button" class="btn btn-sm btn-danger" onclick="removeRabSection(this)" title="Hapus Tabel Kategori">
+                                                <i class="fa-solid fa-trash"></i> Hapus Tabel
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="rab-row-header">
+                                        <div>Keterangan</div>
+                                        <div>Harga (Rp)</div>
+                                        <div>Volume</div>
+                                        <div>Satuan</div>
+                                        <div style="text-align:right;">Total</div>
+                                        <div></div>
+                                    </div>
+
+                                    <div class="rab-section-rows">
+                                        <?php foreach ($items as $rr): ?>
+                                            <?php
+                                            $rSub = (int)round(parse_volume_numeric($rr['volume']) * (int)$rr['harga']);
+                                            $secTot += $rSub;
+                                            ?>
+                                            <div class="rab-row-grid">
+                                                <input type="hidden" name="rab_kategori[]" class="rab-kat-hidden" value="<?= e($katNama) ?>">
+                                                <div class="rab-col-uraian">
+                                                    <input type="text" name="rab_uraian[]" list="rabUraianSuggestions" class="form-control" value="<?= e($rr['uraian']) ?>" placeholder="Misal: Banner / Sertif / Kamera">
+                                                </div>
+                                                <div class="rab-col-harga">
+                                                    <input type="text" name="rab_harga[]" class="form-control rab-harga" value="<?= (int)$rr['harga'] > 0 ? number_format((int)$rr['harga'], 0, ',', '.') : '' ?>" placeholder="Harga Rp (misal: 85.000)" oninput="recalcRabTotals()">
+                                                </div>
+                                                <div>
+                                                    <input type="text" name="rab_volume[]" class="form-control rab-vol" value="<?= e((string)$rr['volume']) ?>" oninput="recalcRabTotals()" placeholder="1 / 1/4" title="Volume (bisa koma spasi atau /)">
+                                                </div>
+                                                <div>
+                                                    <input type="text" name="rab_satuan[]" list="rabSatuanSuggestions" class="form-control" value="<?= e($rr['satuan']) ?>" placeholder="Buah">
+                                                </div>
+                                                <div class="rab-sub-cell rab-row-sub"><?= format_rupiah($rSub) ?></div>
+                                                <button type="button" class="btn btn-sm btn-danger rab-del-btn" onclick="removeRabRow(this)" title="Hapus Item">
+                                                    <i class="fa-solid fa-trash"></i>
+                                                </button>
+                                            </div>
+                                        <?php endforeach; ?>
+                                    </div>
+
+                                    <div class="rab-section-footer">
+                                        <span>TOTAL <span class="rab-sec-label"><?= e($katNama) ?></span></span>
+                                        <span class="rab-sec-total" style="color:#38bdf8;font-size:15px;"><?= format_rupiah($secTot) ?></span>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+
+                        <datalist id="rabKategoriSuggestions">
+                            <option value="PDD">
+                            <option value="BELANJA SEWA">
+                            <option value="KESEKRETARIATAN">
+                            <option value="KONSUMSI">
+                            <option value="PERLENGKAPAN">
+                            <option value="ACARA">
+                            <option value="HUMAS">
+                            <option value="KEAMANAN &amp; P3K">
+                        </datalist>
+                        <datalist id="rabUraianSuggestions">
+                            <option value="Banner">
+                            <option value="Sertif">
+                            <option value="Bingkai">
+                            <option value="Kamera">
+                            <option value="Sound Sistem">
+                            <option value="Isi Pena">
+                            <option value="Kertas A4">
+                            <option value="Konsumsi Panitia">
+                            <option value="Air Mineral">
+                        </datalist>
+                        <datalist id="rabSatuanSuggestions">
+                            <option value="Buah">
+                            <option value="Paket">
+                            <option value="Unit">
+                            <option value="Pcs">
+                            <option value="Kotak">
+                            <option value="Orang">
+                            <option value="Hari">
+                            <option value="Set">
+                            <option value="Lembar">
+                            <option value="Rim">
+                        </datalist>
+
+                        <div class="rab-total-bar">
+                            <div style="font-size:13.5px;font-weight:700;color:#f8fafc;">
+                                <i class="fa-solid fa-calculator" style="color:#34d399;"></i>
+                                <span>TOTAL KESELURUHAN ANGGARAN BIAYA</span>
+                            </div>
+                            <div id="rabGrandTotal" style="font-family:'Poppins',sans-serif;font-size:18.5px;font-weight:800;color:#34d399;">
+                                Rp 0
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- RANGKAIAN KEGIATAN (RUNDOWN ACARA) -->
+                <div class="form-group" style="grid-column: 1 / -1;">
+                    <div class="rab-builder-box">
+                        <div class="rab-builder-head">
+                            <div>
+                                <label style="margin:0;color:#f8fafc;font-size:13.5px;">Rangkaian Kegiatan (Rundown Acara)</label>
+                                <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Susun tabel jadwal Hari/Tanggal, Tempat, Waktu, Acara, dan Keterangan. Awali baris baru dengan <code>- </code> di kolom Acara untuk membuat poin bullet di Proposal.</div>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-primary" onclick="addRkGroup()">
+                                <i class="fa-solid fa-calendar-plus"></i> + Tambah Hari / Tempat
+                            </button>
+                        </div>
+
+                        <div id="rkGroupsContainer">
+                            <?php foreach ($rkGroups as $rkGrp): ?>
+                                <div class="rk-group-card">
+                                    <div class="rk-group-head">
+                                        <div>
+                                            <label style="font-size:11px;color:#94a3b8;font-weight:700;display:block;margin-bottom:4px;">HARI / TANGGAL</label>
+                                            <input type="text" class="form-control rk-hari-input" value="<?= e($rkGrp['hari']) ?>" placeholder="Contoh: Sabtu, 28 Maret 2026" oninput="syncRkGroupHeader(this)">
+                                        </div>
+                                        <div>
+                                            <label style="font-size:11px;color:#94a3b8;font-weight:700;display:block;margin-bottom:4px;">TEMPAT</label>
+                                            <input type="text" class="form-control rk-tempat-input" value="<?= e($rkGrp['tempat']) ?>" placeholder="Contoh: Gedung Sakura" oninput="syncRkGroupHeader(this)">
+                                        </div>
+                                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                            <button type="button" class="btn btn-sm btn-outline" onclick="addRkRow(this)">
+                                                <i class="fa-solid fa-plus"></i> Tambah Acara
+                                            </button>
+                                            <button type="button" class="btn btn-sm btn-danger" onclick="removeRkGroup(this)" title="Hapus Sesi Hari/Tempat">
+                                                <i class="fa-solid fa-trash"></i> Hapus Sesi
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="rk-row-header">
+                                        <div>Waktu</div>
+                                        <div>Acara (Enter / &quot;- &quot; untuk bullet)</div>
+                                        <div>Keterangan</div>
+                                        <div></div>
+                                    </div>
+
+                                    <div class="rk-section-rows">
+                                        <?php foreach ($rkGrp['items'] as $rkIt): ?>
+                                            <div class="rk-row-grid">
+                                                <input type="hidden" name="rk_hari[]" class="rk-hari-hidden" value="<?= e($rkGrp['hari']) ?>">
+                                                <input type="hidden" name="rk_tempat[]" class="rk-tempat-hidden" value="<?= e($rkGrp['tempat']) ?>">
+                                                <div>
+                                                    <input type="text" name="rk_waktu[]" class="form-control" value="<?= e($rkIt['waktu']) ?>" placeholder="07.30 - 08.00">
+                                                </div>
+                                                <div>
+                                                    <textarea name="rk_acara[]" class="form-control" rows="2" placeholder="Pembukaan&#10;- Menyanyikan lagu Indonesia Raya&#10;- Sambutan Pembina"><?= e($rkIt['acara']) ?></textarea>
+                                                </div>
+                                                <div>
+                                                    <input type="text" name="rk_keterangan[]" class="form-control" value="<?= e($rkIt['keterangan']) ?>" placeholder="Panitia &amp; Peserta">
+                                                </div>
+                                                <button type="button" class="btn btn-sm btn-danger rab-del-btn" onclick="removeRkRow(this)" title="Hapus Baris Acara">
+                                                    <i class="fa-solid fa-trash"></i>
+                                                </button>
+                                            </div>
+                                        <?php endforeach; ?>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="form-group" style="grid-column: 1 / -1;">
                     <label for="target_kegiatan">Target atau Tujuan Kegiatan</label>
                     <textarea id="target_kegiatan" name="target_kegiatan" rows="2" class="form-control" placeholder="Contoh: Meningkatkan sportivitas, menjaring atlet muda, dan membangun relasi antar kampus."><?= e($targetKegiatan) ?></textarea>
-                </div>
-
-                <div class="form-group" style="grid-column: 1 / -1;">
-                    <label for="deskripsi">Deskripsi Lengkap Program Kerja</label>
-                    <textarea id="deskripsi" name="deskripsi" rows="3" class="form-control" placeholder="Jelaskan gambaran umum, latar belakang, dan alur pelaksanaan kegiatan..."><?= e($deskripsi) ?></textarea>
-                </div>
-
-                <div class="form-group" style="grid-column: 1 / -1;">
-                    <label for="keterangan">Keterangan Tambahan (Catatan / Anggaran / Panitia)</label>
-                    <textarea id="keterangan" name="keterangan" rows="2" class="form-control" placeholder="Catatan teknis, narasumber, atau informasi pendukung lainnya..."><?= e($keterangan) ?></textarea>
                 </div>
 
                 <div class="form-group" style="grid-column: 1 / -1;">
@@ -271,6 +829,280 @@ include dirname(__DIR__, 2) . '/includes/header.php';
         </form>
     </div>
 </div>
+
+<script>
+function toggleSasaranCustom() {
+    const modeEl = document.getElementById('sasaran_mode');
+    const wrapEl = document.getElementById('sasaranCustomWrap');
+    const inputEl = document.getElementById('sasaran_peserta_custom');
+    if (!modeEl || !wrapEl || !inputEl) return;
+    const isCustom = modeEl.value === 'custom';
+    wrapEl.style.display = isCustom ? 'block' : 'none';
+    inputEl.required = isCustom;
+    if (isCustom && inputEl.value.trim() === '') {
+        inputEl.focus();
+    }
+}
+document.addEventListener('DOMContentLoaded', function () {
+    toggleSasaranCustom();
+    recalcRabTotals();
+});
+
+function formatRpJs(num) {
+    return 'Rp ' + (num || 0).toLocaleString('id-ID');
+}
+
+function parseVolumeJs(raw) {
+    const s = String(raw || '').trim().replace(/\s+/g, ' ');
+    if (!s) return 0;
+    let m = s.match(/^(\d+(?:[.,]\d+)?)\s*(?:,|\s)\s*(\d+)\s*\/\s*(\d+)$/);
+    if (m) {
+        const whole = parseFloat(m[1].replace(',', '.')) || 0;
+        const num = parseFloat(m[2]) || 0;
+        const den = parseFloat(m[3]) || 0;
+        return den > 0 ? (whole + (num / den)) : whole;
+    }
+    m = s.match(/^(\d+(?:\s*[.,]\s*\d+)?)\s*\/\s*(\d+(?:\s*[.,]\s*\d+)?)$/);
+    if (m) {
+        const num = parseFloat(m[1].replace(/\s+/g, '').replace(',', '.')) || 0;
+        const den = parseFloat(m[2].replace(/\s+/g, '').replace(',', '.')) || 0;
+        return den > 0 ? (num / den) : 0;
+    }
+    const norm = s.replace(/\s*([.,])\s*/g, '$1').replace(',', '.');
+    if (/^\d+(?:\.\d+)?$/.test(norm)) {
+        return Math.max(0, parseFloat(norm));
+    }
+    return 0;
+}
+
+function buildRabRowElement(katVal) {
+    const row = document.createElement('div');
+    row.className = 'rab-row-grid';
+    row.innerHTML =
+        '<input type="hidden" name="rab_kategori[]" class="rab-kat-hidden" value="">' +
+        '<div class="rab-col-uraian"><input type="text" name="rab_uraian[]" list="rabUraianSuggestions" class="form-control" placeholder="Misal: Banner / Sertif / Kamera"></div>' +
+        '<div class="rab-col-harga"><input type="text" name="rab_harga[]" class="form-control rab-harga" placeholder="Harga Rp (misal: 85.000)" oninput="recalcRabTotals()"></div>' +
+        '<div><input type="text" name="rab_volume[]" class="form-control rab-vol" value="1" oninput="recalcRabTotals()" placeholder="1 / 1/4" title="Volume (bisa koma spasi atau /)"></div>' +
+        '<div><input type="text" name="rab_satuan[]" list="rabSatuanSuggestions" class="form-control" value="Buah" placeholder="Buah"></div>' +
+        '<div class="rab-sub-cell rab-row-sub">Rp 0</div>' +
+        '<button type="button" class="btn btn-sm btn-danger rab-del-btn" onclick="removeRabRow(this)" title="Hapus Item"><i class="fa-solid fa-trash"></i></button>';
+    row.querySelector('.rab-kat-hidden').value = katVal || 'UMUM';
+    return row;
+}
+
+function syncSectionKategori(inputEl) {
+    const card = inputEl.closest('.rab-section-card');
+    if (!card) return;
+    const val = (inputEl.value || '').trim().toUpperCase() || 'UMUM';
+    const lbl = card.querySelector('.rab-sec-label');
+    if (lbl) lbl.textContent = val;
+    card.querySelectorAll('.rab-kat-hidden').forEach(function (h) {
+        h.value = val;
+    });
+}
+
+function recalcRabTotals() {
+    const cards = document.querySelectorAll('#rabSectionsContainer .rab-section-card');
+    let grand = 0;
+    cards.forEach(function (card) {
+        let secTotal = 0;
+        const katInput = card.querySelector('.rab-kat-input');
+        const katVal = ((katInput && katInput.value) || 'UMUM').trim().toUpperCase() || 'UMUM';
+        card.querySelectorAll('.rab-row-grid').forEach(function (row) {
+            const katHidden = row.querySelector('.rab-kat-hidden');
+            if (katHidden) katHidden.value = katVal;
+            const volEl = row.querySelector('.rab-vol');
+            const hrgEl = row.querySelector('.rab-harga');
+            const subEl = row.querySelector('.rab-row-sub');
+            const vol = parseVolumeJs(volEl ? volEl.value : '1');
+            const digits = ((hrgEl && hrgEl.value) || '').replace(/[^0-9]/g, '');
+            const hrg = digits ? parseInt(digits, 10) : 0;
+            const sub = Math.round(vol * hrg);
+            secTotal += sub;
+            if (subEl) subEl.textContent = formatRpJs(sub);
+        });
+        const secTotEl = card.querySelector('.rab-sec-total');
+        if (secTotEl) secTotEl.textContent = formatRpJs(secTotal);
+        grand += secTotal;
+    });
+    const totalEl = document.getElementById('rabGrandTotal');
+    if (totalEl) totalEl.textContent = formatRpJs(grand);
+}
+
+function addRabRowToSection(btn) {
+    const card = btn.closest('.rab-section-card');
+    if (!card) return;
+    const katInput = card.querySelector('.rab-kat-input');
+    const katVal = ((katInput && katInput.value) || 'UMUM').trim().toUpperCase() || 'UMUM';
+    const rowsWrap = card.querySelector('.rab-section-rows');
+    const row = buildRabRowElement(katVal);
+    rowsWrap.appendChild(row);
+    recalcRabTotals();
+    row.querySelector('input[name="rab_uraian[]"]').focus();
+}
+
+function addRabCategory(defaultKat) {
+    const container = document.getElementById('rabSectionsContainer');
+    if (!container) return;
+    const katVal = (defaultKat || 'KATEGORI BARU').toUpperCase();
+    const card = document.createElement('div');
+    card.className = 'rab-section-card';
+    card.innerHTML =
+        '<div class="rab-section-head">' +
+            '<div class="rab-section-title-wrap">' +
+                '<span style="font-size:11.5px;color:#94a3b8;font-weight:700;white-space:nowrap;">NAMA TABEL:</span>' +
+                '<input type="text" class="form-control rab-kat-input" list="rabKategoriSuggestions" placeholder="Contoh: KONSUMSI / PERLENGKAPAN" oninput="syncSectionKategori(this)">' +
+            '</div>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+                '<button type="button" class="btn btn-sm btn-outline" onclick="addRabRowToSection(this)"><i class="fa-solid fa-plus"></i> Tambah Item</button>' +
+                '<button type="button" class="btn btn-sm btn-danger" onclick="removeRabSection(this)" title="Hapus Tabel Kategori"><i class="fa-solid fa-trash"></i> Hapus Tabel</button>' +
+            '</div>' +
+        '</div>' +
+        '<div class="rab-row-header"><div>Keterangan</div><div>Harga (Rp)</div><div>Volume</div><div>Satuan</div><div style="text-align:right;">Total</div><div></div></div>' +
+        '<div class="rab-section-rows"></div>' +
+        '<div class="rab-section-footer"><span>TOTAL <span class="rab-sec-label"></span></span><span class="rab-sec-total" style="color:#38bdf8;font-size:15px;">Rp 0</span></div>';
+    const katInput = card.querySelector('.rab-kat-input');
+    katInput.value = katVal;
+    card.querySelector('.rab-sec-label').textContent = katVal;
+    card.querySelector('.rab-section-rows').appendChild(buildRabRowElement(katVal));
+    container.appendChild(card);
+    recalcRabTotals();
+    katInput.focus();
+    katInput.select();
+}
+
+function removeRabRow(btn) {
+    const card = btn.closest('.rab-section-card');
+    const row = btn.closest('.rab-row-grid');
+    if (!card || !row) return;
+    const rowsWrap = card.querySelector('.rab-section-rows');
+    if (rowsWrap.querySelectorAll('.rab-row-grid').length <= 1) {
+        row.querySelector('input[name="rab_uraian[]"]').value = '';
+        row.querySelector('input[name="rab_harga[]"]').value = '';
+        row.querySelector('input[name="rab_volume[]"]').value = '1';
+        row.querySelector('input[name="rab_satuan[]"]').value = 'Buah';
+    } else {
+        row.remove();
+    }
+    recalcRabTotals();
+}
+
+function removeRabSection(btn) {
+    const container = document.getElementById('rabSectionsContainer');
+    const card = btn.closest('.rab-section-card');
+    if (!container || !card) return;
+    if (container.querySelectorAll('.rab-section-card').length <= 1) {
+        const rowsWrap = card.querySelector('.rab-section-rows');
+        while (rowsWrap.children.length > 1) rowsWrap.lastElementChild.remove();
+        const first = rowsWrap.querySelector('.rab-row-grid');
+        if (first) {
+            first.querySelector('input[name="rab_uraian[]"]').value = '';
+            first.querySelector('input[name="rab_harga[]"]').value = '';
+            first.querySelector('input[name="rab_volume[]"]').value = '1';
+            first.querySelector('input[name="rab_satuan[]"]').value = 'Buah';
+        }
+    } else {
+        card.remove();
+    }
+    recalcRabTotals();
+}
+
+function buildRkRowElement(hariVal, tempatVal) {
+    const row = document.createElement('div');
+    row.className = 'rk-row-grid';
+    row.innerHTML =
+        '<input type="hidden" name="rk_hari[]" class="rk-hari-hidden">' +
+        '<input type="hidden" name="rk_tempat[]" class="rk-tempat-hidden">' +
+        '<div><input type="text" name="rk_waktu[]" class="form-control" placeholder="07.30 - 08.00"></div>' +
+        '<div><textarea name="rk_acara[]" class="form-control" rows="2" placeholder="Pembukaan\n- Menyanyikan lagu Indonesia Raya\n- Sambutan Pembina"></textarea></div>' +
+        '<div><input type="text" name="rk_keterangan[]" class="form-control" placeholder="Panitia &amp; Peserta"></div>' +
+        '<button type="button" class="btn btn-sm btn-danger rab-del-btn" onclick="removeRkRow(this)" title="Hapus Baris Acara"><i class="fa-solid fa-trash"></i></button>';
+    row.querySelector('.rk-hari-hidden').value = hariVal || '';
+    row.querySelector('.rk-tempat-hidden').value = tempatVal || '';
+    return row;
+}
+
+function syncRkGroupHeader(input) {
+    const card = input.closest('.rk-group-card');
+    if (!card) return;
+    const hVal = ((card.querySelector('.rk-hari-input') || {}).value || '').trim();
+    const tVal = ((card.querySelector('.rk-tempat-input') || {}).value || '').trim();
+    card.querySelectorAll('.rk-hari-hidden').forEach(el => { el.value = hVal; });
+    card.querySelectorAll('.rk-tempat-hidden').forEach(el => { el.value = tVal; });
+}
+
+function addRkRow(btn) {
+    const card = btn.closest('.rk-group-card');
+    if (!card) return;
+    const hVal = ((card.querySelector('.rk-hari-input') || {}).value || '').trim();
+    const tVal = ((card.querySelector('.rk-tempat-input') || {}).value || '').trim();
+    const row = buildRkRowElement(hVal, tVal);
+    card.querySelector('.rk-section-rows').appendChild(row);
+    row.querySelector('input[name="rk_waktu[]"]').focus();
+}
+
+function removeRkRow(btn) {
+    const card = btn.closest('.rk-group-card');
+    const row = btn.closest('.rk-row-grid');
+    if (!card || !row) return;
+    const rowsWrap = card.querySelector('.rk-section-rows');
+    if (rowsWrap.querySelectorAll('.rk-row-grid').length <= 1) {
+        row.querySelector('input[name="rk_waktu[]"]').value = '';
+        row.querySelector('textarea[name="rk_acara[]"]').value = '';
+        row.querySelector('input[name="rk_keterangan[]"]').value = '';
+    } else {
+        row.remove();
+    }
+}
+
+function addRkGroup() {
+    const container = document.getElementById('rkGroupsContainer');
+    if (!container) return;
+    const lokasiEl = document.getElementById('lokasi');
+    const defTempat = lokasiEl ? lokasiEl.value.trim() : '';
+    const card = document.createElement('div');
+    card.className = 'rk-group-card';
+    card.innerHTML =
+        '<div class="rk-group-head">' +
+            '<div><label style="font-size:11px;color:#94a3b8;font-weight:700;display:block;margin-bottom:4px;">HARI / TANGGAL</label>' +
+                '<input type="text" class="form-control rk-hari-input" placeholder="Contoh: Sabtu, 28 Maret 2026" oninput="syncRkGroupHeader(this)"></div>' +
+            '<div><label style="font-size:11px;color:#94a3b8;font-weight:700;display:block;margin-bottom:4px;">TEMPAT</label>' +
+                '<input type="text" class="form-control rk-tempat-input" placeholder="Contoh: Gedung Sakura" oninput="syncRkGroupHeader(this)"></div>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+                '<button type="button" class="btn btn-sm btn-outline" onclick="addRkRow(this)"><i class="fa-solid fa-plus"></i> Tambah Acara</button>' +
+                '<button type="button" class="btn btn-sm btn-danger" onclick="removeRkGroup(this)" title="Hapus Sesi Hari/Tempat"><i class="fa-solid fa-trash"></i> Hapus Sesi</button>' +
+            '</div>' +
+        '</div>' +
+        '<div class="rk-row-header"><div>Waktu</div><div>Acara (Enter / &quot;- &quot; untuk bullet)</div><div>Keterangan</div><div></div></div>' +
+        '<div class="rk-section-rows"></div>';
+    card.querySelector('.rk-tempat-input').value = defTempat;
+    card.querySelector('.rk-section-rows').appendChild(buildRkRowElement('', defTempat));
+    container.appendChild(card);
+    card.querySelector('.rk-hari-input').focus();
+}
+
+function removeRkGroup(btn) {
+    const container = document.getElementById('rkGroupsContainer');
+    const card = btn.closest('.rk-group-card');
+    if (!container || !card) return;
+    if (container.querySelectorAll('.rk-group-card').length <= 1) {
+        const rowsWrap = card.querySelector('.rk-section-rows');
+        while (rowsWrap.children.length > 1) rowsWrap.lastElementChild.remove();
+        card.querySelector('.rk-hari-input').value = '';
+        card.querySelector('.rk-tempat-input').value = '';
+        const first = rowsWrap.querySelector('.rk-row-grid');
+        if (first) {
+            first.querySelector('.rk-hari-hidden').value = '';
+            first.querySelector('.rk-tempat-hidden').value = '';
+            first.querySelector('input[name="rk_waktu[]"]').value = '';
+            first.querySelector('textarea[name="rk_acara[]"]').value = '';
+            first.querySelector('input[name="rk_keterangan[]"]').value = '';
+        }
+    } else {
+        card.remove();
+    }
+}
+</script>
 
 <?php include dirname(__DIR__, 2) . '/includes/footer.php'; ?>
 

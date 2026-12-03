@@ -52,6 +52,10 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
             box-sizing: border-box;
         }
 
+        html {
+            overflow-x: clip;
+        }
+
         body.app-body {
             margin: 0;
             padding: 0;
@@ -61,7 +65,27 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
             color: var(--text-main);
             background-color: var(--bg-canvas);
             -webkit-font-smoothing: antialiased;
-            overflow-x: hidden;
+            overflow-x: clip;
+        }
+
+        body.sidebar-open {
+            overflow: hidden;
+        }
+
+        /* Dark Scrollbar Polish for Laptop & Tables */
+        ::-webkit-scrollbar {
+            width: 7px;
+            height: 7px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(11, 19, 38, 0.5);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.25);
+            border-radius: 999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(148, 163, 184, 0.45);
         }
 
         /* STRICT SVG CONSTRAINTS TO PREVENT ICON OVERFLOW */
@@ -82,6 +106,7 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
             display: flex;
             min-height: 100vh;
             width: 100%;
+            overflow-x: clip;
         }
 
         /* 2. SIDEBAR */
@@ -299,6 +324,7 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
             max-width: calc(100% - var(--sidebar-width));
             background: var(--bg-canvas);
             min-height: 100vh;
+            overflow-x: clip;
         }
 
         /* 4. NAVBAR TOPBAR */
@@ -311,6 +337,7 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
             display: flex;
             align-items: center;
             justify-content: space-between;
+            gap: 12px;
             padding: 0 24px;
             position: sticky;
             top: 0;
@@ -320,22 +347,35 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
         .navbar-left {
             display: flex;
             align-items: center;
-            gap: 14px;
+            gap: 12px;
+            min-width: 0;
+            flex: 1;
         }
 
         .btn-sidebar-toggle {
             display: none;
             background: rgba(255, 255, 255, 0.08);
-            border: 1px solid rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.14);
             color: #ffffff;
-            padding: 7px;
-            border-radius: 8px;
+            width: 38px;
+            height: 38px;
+            padding: 0;
+            align-items: center;
+            justify-content: center;
+            border-radius: 10px;
             cursor: pointer;
+            flex-shrink: 0;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+        .btn-sidebar-toggle:hover {
+            background: rgba(255, 255, 255, 0.14);
+            border-color: rgba(56, 189, 248, 0.45);
         }
 
         .navbar-page-info {
             display: flex;
             flex-direction: column;
+            min-width: 0;
         }
 
         .navbar-page-title {
@@ -344,12 +384,18 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
             font-weight: 700;
             color: #ffffff;
             margin: 0;
-            line-height: 1.2;
+            line-height: 1.25;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
 
         .navbar-date {
             font-size: 11.5px;
             color: #94a3b8;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
 
         .tag-semester {
@@ -360,7 +406,47 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
         .navbar-right {
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+
+        .navbar-notif-btn {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: #e2e8f0;
+            text-decoration: none;
+            flex-shrink: 0;
+            transition: all 0.18s ease;
+        }
+        .navbar-notif-btn:hover {
+            background: rgba(37, 99, 235, 0.2);
+            border-color: rgba(56, 189, 248, 0.45);
+            color: #ffffff;
+        }
+        .navbar-notif-badge {
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            min-width: 18px;
+            height: 18px;
+            padding: 0 4px;
+            border-radius: 999px;
+            background: #ef4444;
+            color: #ffffff;
+            font-size: 10px;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            line-height: 1;
+            box-shadow: 0 2px 6px rgba(239, 68, 68, 0.5);
         }
 
         .navbar-cabor-badge {
@@ -461,6 +547,8 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
             display: flex;
             align-items: center;
             justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
             font-size: 13.5px;
         }
 
@@ -480,6 +568,12 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
             background: rgba(245, 158, 11, 0.15);
             border: 1px solid rgba(245, 158, 11, 0.35);
             color: #fde68a;
+        }
+
+        .alert-info {
+            background: rgba(56, 189, 248, 0.14);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            color: #bae6fd;
         }
 
         .alert-close {
@@ -502,7 +596,7 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
             border-radius: var(--radius-lg);
             padding: 22px;
             margin-bottom: 24px;
-            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+            box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.32);
             backdrop-filter: blur(10px);
             -webkit-backdrop-filter: blur(10px);
             color: var(--text-main);
@@ -514,6 +608,8 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
             display: flex;
             align-items: center;
             justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
             margin-bottom: 18px;
             padding-bottom: 12px;
             border-bottom: 1px solid var(--border-glass);
@@ -547,10 +643,19 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
             border-radius: var(--radius-md);
             font-size: 13px;
             font-weight: 600;
+            line-height: 1.3;
             text-decoration: none;
             cursor: pointer;
             transition: all 0.18s ease;
-            border: none;
+            border: 1px solid transparent;
+            white-space: nowrap;
+        }
+        .btn:focus-visible {
+            outline: 2px solid #38bdf8;
+            outline-offset: 2px;
+        }
+        .btn:active {
+            transform: translateY(0) !important;
         }
 
         .btn-primary {
@@ -560,8 +665,44 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
         }
         .btn-primary:hover {
             background: var(--primary-hover);
+            color: #ffffff;
             transform: translateY(-1px);
             box-shadow: 0 6px 16px rgba(37, 99, 235, 0.45);
+        }
+
+        .btn-success {
+            background: #059669;
+            color: #ffffff;
+            border-color: rgba(16, 185, 129, 0.35);
+            box-shadow: 0 4px 12px rgba(5, 150, 105, 0.3);
+        }
+        .btn-success:hover {
+            background: #047857;
+            color: #ffffff;
+            transform: translateY(-1px);
+        }
+
+        .btn-danger {
+            background: #dc2626;
+            color: #ffffff;
+            border-color: rgba(239, 68, 68, 0.35);
+            box-shadow: 0 4px 12px rgba(220, 38, 38, 0.28);
+        }
+        .btn-danger:hover {
+            background: #b91c1c;
+            color: #ffffff;
+            transform: translateY(-1px);
+        }
+
+        .btn-warning {
+            background: #d97706;
+            color: #ffffff;
+            border-color: rgba(245, 158, 11, 0.4);
+        }
+        .btn-warning:hover {
+            background: #b45309;
+            color: #ffffff;
+            transform: translateY(-1px);
         }
 
         .btn-outline {
@@ -582,11 +723,23 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
         }
         .btn-navy:hover {
             background: #334155;
+            color: #ffffff;
         }
 
         .btn-sm {
             padding: 6px 12px;
             font-size: 12px;
+            border-radius: 8px;
+        }
+
+        .btn-lg {
+            padding: 12px 24px;
+            font-size: 14.5px;
+            border-radius: 11px;
+        }
+
+        .btn-block {
+            width: 100%;
         }
 
         /* 9. TABLES */
@@ -595,6 +748,7 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
             max-width: 100%;
             overflow-x: auto;
             -webkit-overflow-scrolling: touch;
+            border-radius: var(--radius-md);
         }
 
         .table {
@@ -616,17 +770,19 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
             background: rgba(11, 19, 38, 0.65) !important;
             color: #94a3b8;
             font-weight: 600;
-            font-size: 12px;
+            font-size: 11.5px;
             text-transform: uppercase;
             letter-spacing: 0.5px;
             border-bottom: 1px solid var(--border-glass);
+            white-space: nowrap;
         }
 
         .table td {
-            padding: 14px;
+            padding: 13px 14px;
             border-bottom: 1px solid rgba(255, 255, 255, 0.06);
             color: var(--text-main);
             background: transparent !important;
+            vertical-align: middle;
         }
 
         .table tbody tr:hover,
@@ -731,15 +887,41 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
             padding: 10px 14px;
             border-radius: var(--radius-md);
             background: #111a2e;
-            border: 1px solid rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.14);
             color: #ffffff;
             font-size: 13.5px;
+            font-family: inherit;
             outline: none;
             transition: all 0.15s ease;
         }
         .form-control:focus, .form-select:focus {
             border-color: var(--primary);
             box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
+        }
+        select.form-control option, .form-select option {
+            background-color: #0f172a;
+            color: #f8fafc;
+        }
+        input[type="file"].form-control {
+            height: auto;
+            padding: 8px 12px;
+            line-height: 1.4;
+        }
+        input[type="file"].form-control::file-selector-button {
+            background: rgba(37, 99, 235, 0.22);
+            color: #93c5fd;
+            border: 1px solid rgba(59, 130, 246, 0.45);
+            border-radius: 7px;
+            padding: 6px 12px;
+            margin-right: 12px;
+            font-weight: 600;
+            font-size: 12.5px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        input[type="file"].form-control::file-selector-button:hover {
+            background: #2563eb;
+            color: #ffffff;
         }
         textarea.form-control {
             height: auto;
@@ -766,15 +948,22 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
             display: flex;
             align-items: center;
             justify-content: space-between;
-            transition: transform 0.2s ease;
+            gap: 14px;
+            transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
         }
         .stat-card:hover {
             transform: translateY(-2px);
-            border-color: rgba(59, 130, 246, 0.4);
+            border-color: rgba(59, 130, 246, 0.45);
+            box-shadow: 0 10px 24px -8px rgba(15, 23, 42, 0.55);
+        }
+        .stat-card > .stat-icon:first-child + div {
+            flex: 1;
+            min-width: 0;
         }
         .stat-info {
             display: flex;
             flex-direction: column;
+            min-width: 0;
         }
         .stat-label {
             font-size: 12px;
@@ -791,9 +980,9 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
             color: #ffffff;
             line-height: 1.1;
         }
-        .stat-desc {
-            font-size: 11px;
-            color: #64748b;
+        .stat-desc, .stat-sub {
+            font-size: 11.5px;
+            color: #94a3b8;
             margin-top: 3px;
         }
         .stat-icon {
@@ -807,10 +996,11 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
             font-weight: 700;
             flex-shrink: 0;
         }
-        .stat-icon-emerald { background: rgba(16, 185, 129, 0.15); color: #34d399; }
-        .stat-icon-blue    { background: rgba(37, 99, 235, 0.15); color: #60a5fa; }
-        .stat-icon-amber   { background: rgba(245, 158, 11, 0.15); color: #fbbf24; }
-        .stat-icon-navy    { background: rgba(99, 102, 241, 0.15); color: #818cf8; }
+        .stat-icon-emerald, .stat-icon.green { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.28); }
+        .stat-icon-blue, .stat-icon.blue       { background: rgba(37, 99, 235, 0.18); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3); }
+        .stat-icon-amber, .stat-icon.orange    { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.28); }
+        .stat-icon-navy, .stat-icon.purple     { background: rgba(99, 102, 241, 0.18); color: #818cf8; border: 1px solid rgba(99, 102, 241, 0.3); }
+        .stat-icon.red                         { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.28); }
 
         /* 14. RESPONSIVE BREAKPOINTS */
         @media (max-width: 992px) {
@@ -853,9 +1043,15 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
 
         @media (max-width: 768px) {
             .app-navbar {
+                height: 60px;
                 padding: 0 14px;
             }
-            .user-meta {
+            .navbar-page-title {
+                font-size: 15px;
+            }
+            .navbar-date,
+            .user-meta,
+            .role-pill {
                 display: none;
             }
             .app-content {
@@ -869,6 +1065,10 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
                 flex-direction: column;
                 align-items: stretch;
                 gap: 12px;
+                margin-bottom: 18px;
+            }
+            .page-header-bar h2 {
+                font-size: 19px;
             }
             .page-header-bar .action-btns {
                 width: 100%;
@@ -880,6 +1080,34 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
                 flex: 1 1 auto;
                 justify-content: center;
             }
+            .form-grid {
+                grid-template-columns: 1fr !important;
+                gap: 14px;
+            }
+            .filter-bar {
+                flex-direction: column;
+                align-items: stretch;
+                padding: 14px;
+                gap: 10px;
+            }
+            .filter-group {
+                flex: 1 1 100% !important;
+                min-width: 0 !important;
+                width: 100%;
+            }
+            .filter-bar .action-btns {
+                width: 100%;
+                display: flex;
+                gap: 8px;
+            }
+            .filter-bar .action-btns .btn {
+                flex: 1;
+                justify-content: center;
+            }
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr) !important;
+                gap: 12px;
+            }
             .card-header {
                 flex-wrap: wrap;
                 gap: 10px;
@@ -887,6 +1115,71 @@ $logoUrl    = $baseUrl . '/assets/img/logo-ukm-olahraga.png';
             .table th, .table td {
                 padding: 10px 10px;
                 font-size: 12.5px;
+            }
+            .spt-modal-box {
+                max-height: 90vh;
+                overflow-y: auto;
+                padding: 18px !important;
+            }
+            .app-footer {
+                flex-direction: column;
+                text-align: center;
+                gap: 6px;
+                padding: 14px 16px !important;
+            }
+        }
+
+        @media (max-width: 576px) {
+            .app-content {
+                padding: 12px;
+            }
+            .card {
+                padding: 14px;
+                border-radius: 14px;
+            }
+            .card-header {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 10px;
+            }
+            .card-header .btn,
+            .card-header form,
+            .card-header select {
+                width: 100%;
+            }
+            .page-header-bar h2 {
+                font-size: 18px;
+            }
+            .page-header-bar .action-btns .btn {
+                width: 100%;
+                flex: 1 1 100%;
+            }
+            .stats-grid {
+                grid-template-columns: 1fr !important;
+                gap: 10px;
+            }
+            .stat-card {
+                padding: 14px 16px;
+            }
+            .stat-value {
+                font-size: 22px;
+            }
+            .user-profile-chip {
+                padding-left: 0;
+                border-left: none;
+            }
+            .form-control, .form-select {
+                font-size: 14px;
+            }
+            .absensi-status-group {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 6px;
+            }
+            .absensi-radio-label {
+                justify-content: center;
+                padding: 8px 10px;
+                font-size: 12px;
             }
         }
 

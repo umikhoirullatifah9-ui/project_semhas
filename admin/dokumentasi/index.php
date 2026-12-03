@@ -174,7 +174,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
         </div>
         <div class="card-body">
             <?php if (empty($dokumentasiList)): ?>
-                <div style="text-align:center;padding:32px;color:#64748b;">Belum ada dokumentasi pada kategori ini.</div>
+                <div style="text-align:center;padding:32px;color:#94a3b8;">Belum ada dokumentasi pada kategori ini.</div>
             <?php else: ?>
                 <div class="gallery-grid">
                     <?php foreach ($dokumentasiList as $dok): ?>
@@ -185,11 +185,11 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                             <div class="gallery-body">
                                 <div style="display:flex;justify-content:space-between;align-items:center;">
                                     <span class="badge badge-primary"><?= e($dok['kategori_kegiatan']) ?></span>
-                                    <span style="font-size:11.5px;color:#64748b;"><?= format_tanggal($dok['tanggal_kegiatan']) ?></span>
+                                    <span style="font-size:11.5px;color:#94a3b8;"><?= format_tanggal($dok['tanggal_kegiatan']) ?></span>
                                 </div>
                                 <h4 class="gallery-title"><?= e($dok['judul_dokumentasi']) ?></h4>
                                 <p class="gallery-desc"><?= e($dok['deskripsi'] ?: '-') ?></p>
-                                <div class="action-btns" style="justify-content:space-between;border-top:1px solid #f1f5f9;padding-top:10px;">
+                                <div class="action-btns" style="justify-content:space-between;border-top:1px solid rgba(255,255,255,0.08);padding-top:10px;">
                                     <a href="<?= BASE_URL ?>/uploads/dokumentasi/<?= e($dok['file_foto']) ?>" target="_blank" class="btn btn-sm btn-outline">Buka Penuh</a>
                                     <form method="POST" action="index.php" onsubmit="return confirm('Hapus foto dokumentasi ini?');">
                                         <?= csrf_field() ?>

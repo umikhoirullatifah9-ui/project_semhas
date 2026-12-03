@@ -17,16 +17,35 @@
         function openSidebar() {
             if (sidebar) sidebar.classList.add('open');
             if (backdrop) backdrop.classList.add('show');
+            document.body.classList.add('sidebar-open');
         }
 
         function closeSidebar() {
             if (sidebar) sidebar.classList.remove('open');
             if (backdrop) backdrop.classList.remove('show');
+            document.body.classList.remove('sidebar-open');
         }
 
         if (toggleBtn) toggleBtn.addEventListener('click', openSidebar);
         if (closeBtn) closeBtn.addEventListener('click', closeSidebar);
         if (backdrop) backdrop.addEventListener('click', closeSidebar);
+        if (sidebar) {
+            sidebar.querySelectorAll('.sidebar-link').forEach(function(link) {
+                link.addEventListener('click', function() {
+                    if (window.innerWidth <= 992) closeSidebar();
+                });
+            });
+        }
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && document.body.classList.contains('sidebar-open')) {
+                closeSidebar();
+            }
+        });
+        window.addEventListener('resize', function() {
+            if (window.innerWidth > 992 && document.body.classList.contains('sidebar-open')) {
+                closeSidebar();
+            }
+        });
     })();
     </script>
 </body>
