@@ -313,6 +313,77 @@ function getDBConnection(): PDO
                         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
                     ");
                 }
+
+                // Auto-migration: Kolom jadwal latihan rutin terstruktur pada tabel divisi
+                $divisiCols = $pdo->query("SHOW COLUMNS FROM `divisi`")->fetchAll(PDO::FETCH_COLUMN);
+                if (!in_array('hari_latihan', $divisiCols, true)) {
+                    $pdo->exec("ALTER TABLE `divisi` ADD COLUMN `hari_latihan` VARCHAR(100) NULL AFTER `jadwal_rutin`");
+                }
+                if (!in_array('jam_mulai_latihan', $divisiCols, true)) {
+                    $pdo->exec("ALTER TABLE `divisi` ADD COLUMN `jam_mulai_latihan` TIME NULL AFTER `hari_latihan`");
+                }
+                if (!in_array('jam_selesai_latihan', $divisiCols, true)) {
+                    $pdo->exec("ALTER TABLE `divisi` ADD COLUMN `jam_selesai_latihan` TIME NULL AFTER `jam_mulai_latihan`");
+                }
+                if (!in_array('lokasi_latihan', $divisiCols, true)) {
+                    $pdo->exec("ALTER TABLE `divisi` ADD COLUMN `lokasi_latihan` VARCHAR(150) NULL AFTER `jam_selesai_latihan`");
+                }
+
+                // Backfill satu kali kolom terstruktur dari teks jadwal_rutin yang sudah ada
+                $helperPath = ROOT_PATH . '/includes/latihan_rutin_helper.php';
+                if (is_file($helperPath)) {
+                    require_once $helperPath;
+                    $stDivBackfill = $pdo->query("
+                        SELECT id_divisi, jadwal_rutin, hari_latihan, jam_mulai_latihan, jam_selesai_latihan, lokasi_latihan
+                        FROM divisi
+                        WHERE hari_latihan IS NULL
+                          AND TRIM(COALESCE(jadwal_rutin, '')) != ''
+                    ");
+                    if ($stDivBackfill) {
+                        $stUpDiv = $pdo->prepare("
+                            UPDATE divisi
+                            SET hari_latihan = :hari,
+                                jam_mulai_latihan = :jm,
+                                jam_selesai_latihan = :js
+                            WHERE id_divisi = :id
+                        ");
+                        foreach ($stDivBackfill->fetchAll() as $dvRow) {
+                            $parsedDiv = parse_jadwal_rutin_divisi($dvRow);
+                            if (!empty($parsedDiv['hari_nums'])) {
+                                $stUpDiv->execute([
+                                    ':hari' => implode(',', $parsedDiv['hari_nums']),
+                                    ':jm'   => $parsedDiv['jam_mulai'],
+                                    ':js'   => $parsedDiv['jam_selesai'],
+                                    ':id'   => (int)$dvRow['id_divisi'],
+                                ]);
+                            }
+                        }
+                    }
+                }
+
+                // Auto-migration: Pastikan kolom program_kerja.kategori & ENUM 'Agenda'/'Kumpulan' tersedia
+                $progjaColsCat = $pdo->query("SHOW COLUMNS FROM `program_kerja` LIKE 'kategori'")->fetch();
+                if (!$progjaColsCat) {
+                    $pdo->exec("
+                        ALTER TABLE `program_kerja`
+                        ADD COLUMN `kategori` ENUM('Program Kerja', 'Agenda') NOT NULL DEFAULT 'Program Kerja' AFTER `id_periode`,
+                        ADD INDEX `idx_progja_kategori` (`kategori`)
+                    ");
+                }
+                $colJenisKeg = $pdo->query("SHOW COLUMNS FROM `kegiatan` LIKE 'jenis_kegiatan'")->fetch();
+                if ($colJenisKeg && (stripos((string)($colJenisKeg['Type'] ?? ''), "'Kumpulan'") === false || stripos((string)($colJenisKeg['Type'] ?? ''), "'Agenda'") === false)) {
+                    $pdo->exec("
+                        ALTER TABLE `kegiatan`
+                        MODIFY COLUMN `jenis_kegiatan` ENUM('Latihan Rutin','Program Kerja','Agenda','Kumpulan','Kegiatan Lainnya') NOT NULL DEFAULT 'Latihan Rutin'
+                    ");
+                }
+                $colTipeAbs = $pdo->query("SHOW COLUMNS FROM `absensi` LIKE 'tipe_absensi'")->fetch();
+                if ($colTipeAbs && (stripos((string)($colTipeAbs['Type'] ?? ''), "'Kumpulan'") === false || stripos((string)($colTipeAbs['Type'] ?? ''), "'Agenda'") === false)) {
+                    $pdo->exec("
+                        ALTER TABLE `absensi`
+                        MODIFY COLUMN `tipe_absensi` ENUM('Latihan Rutin','Program Kerja','Agenda','Kumpulan') NOT NULL DEFAULT 'Latihan Rutin'
+                    ");
+                }
             } catch (Exception $migEx) {
                 // Abaikan jika migrasi tabel gagal sementara
             }

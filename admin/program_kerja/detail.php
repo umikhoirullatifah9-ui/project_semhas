@@ -6,9 +6,21 @@
 
 require_once dirname(__DIR__, 2) . '/auth/auth_check.php';
 require_admin();
+require_once dirname(__DIR__, 2) . '/includes/progja_mode_helper.php';
+
+$pm = resolve_progja_mode($PROKER_MODE ?? null);
 
 $idProgja = (int)($_GET['id'] ?? 0);
 if ($idProgja <= 0) {
+    header('Location: index.php');
+    exit;
+}
+
+// Pastikan ID cocok dengan kategori (Program Kerja atau Agenda)
+$stCheckCat = $pdo->prepare("SELECT id_progja FROM program_kerja WHERE id_progja = :id AND kategori = :kat");
+$stCheckCat->execute([':id' => $idProgja, ':kat' => $pm['kategori']]);
+if (!$stCheckCat->fetchColumn()) {
+    set_flash('danger', 'Data ' . $pm['label_lower'] . ' tidak ditemukan.');
     header('Location: index.php');
     exit;
 }
@@ -282,8 +294,8 @@ if (!$progja) {
     exit;
 }
 
-$pageTitle  = 'Detail: ' . $progja['nama_progja'];
-$activeMenu = 'progja';
+$pageTitle  = 'Detail ' . $pm['label'] . ': ' . $progja['nama_progja'];
+$activeMenu = $pm['active_menu'];
 
 // Ambil Seluruh Data Anggota Aktif & Status Absensi pada Proker ini
 $idKegiatan = (int)($progja['id_kegiatan'] ?? 0);
@@ -414,9 +426,9 @@ include dirname(__DIR__, 2) . '/includes/header.php';
 <div class="page-header-bar">
     <div>
         <div style="font-size:12.5px;color:#94a3b8;margin-bottom:4px;display:flex;align-items:center;gap:6px;">
-            <a href="index.php" style="color:#60a5fa;">Program Kerja Angkatan 2024</a>
+            <a href="index.php" style="color:#60a5fa;"><?= $pm['is_agenda'] ? 'Agenda UKM Olahraga' : 'Program Kerja Angkatan 2024' ?></a>
             <span>/</span>
-            <span>Detail Program Kerja</span>
+            <span>Detail <?= e($pm['label']) ?></span>
         </div>
         <h2><?= e($progja['nama_progja']) ?></h2>
     </div>
@@ -440,7 +452,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
         <?php if ($lpjSiapUnduh): ?>
             <a href="proposal_lpj.php?id=<?= $idProgja ?>" class="btn btn-success">
                 <i class="fa-solid fa-file-circle-check"></i>
-                <span>Unduh LPJ Progja</span>
+                <span>Unduh LPJ <?= $pm['is_agenda'] ? 'Agenda' : 'Progja' ?></span>
             </a>
             <a href="proposal_lpj.php?id=<?= $idProgja ?>&format=doc" class="btn btn-outline">
                 <i class="fa-solid fa-file-word"></i>
@@ -643,9 +655,9 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                 Program kerja berstatus aktif. Anda dapat mencatat kehadiran panitia, koordinator, dan peserta sekarang juga.
             </div>
         </div>
-        <a href="<?= BASE_URL ?>/admin/absensi/proker.php?id_progja=<?= $idProgja ?>" class="btn btn-primary" style="font-weight:600;">
+        <a href="<?= BASE_URL ?>/admin/absensi/proker.php?id_progja=<?= $idProgja ?><?= $pm['is_agenda'] ? '&mode=agenda' : '' ?>" class="btn btn-primary" style="font-weight:600;">
             <i class="fa-solid fa-clipboard-check"></i>
-            <span>Kelola Absensi Proker</span>
+            <span>Kelola Absensi <?= e($pm['label']) ?></span>
         </a>
     </div>
 <?php else: ?>
@@ -653,11 +665,11 @@ include dirname(__DIR__, 2) . '/includes/header.php';
         <div style="display:flex;align-items:center;gap:12px;">
             <i class="fa-solid fa-circle-check" style="font-size:20px;"></i>
             <div>
-                <strong>Program Kerja Telah Selesai (Terlaksana):</strong>
-                Seluruh rangkaian kegiatan telah tuntas. Rekapitulasi kontribusi anggota telah dikunci dan tercatat permanen pada arsip kepengurusan Angkatan 2024.
+                <strong><?= e($pm['label']) ?> Telah Selesai (Terlaksana):</strong>
+                Seluruh rangkaian kegiatan telah tuntas. Rekapitulasi kontribusi anggota telah dikunci dan tercatat permanen.
             </div>
         </div>
-        <a href="<?= BASE_URL ?>/admin/absensi/proker.php?id_progja=<?= $idProgja ?>" class="btn btn-outline">
+        <a href="<?= BASE_URL ?>/admin/absensi/proker.php?id_progja=<?= $idProgja ?><?= $pm['is_agenda'] ? '&mode=agenda' : '' ?>" class="btn btn-outline">
             Periksa Absensi
         </a>
     </div>
@@ -1211,7 +1223,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
         </div>
         <div style="display:flex;gap:10px;align-items:center;">
             <input type="text" id="filterMember" class="form-control" placeholder="Cari nama atau NPM..." style="width:240px;font-size:13px;" onkeyup="filterMemberTable()">
-            <a href="<?= BASE_URL ?>/admin/absensi/proker.php?id_progja=<?= $idProgja ?>" class="btn btn-navy" style="font-size:12.5px;">
+            <a href="<?= BASE_URL ?>/admin/absensi/proker.php?id_progja=<?= $idProgja ?><?= $pm['is_agenda'] ? '&mode=agenda' : '' ?>" class="btn btn-navy" style="font-size:12.5px;">
                 <i class="fa-solid fa-clipboard-check"></i>
                 <span>Update Absensi</span>
             </a>

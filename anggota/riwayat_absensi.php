@@ -41,10 +41,11 @@ include dirname(__DIR__) . '/includes/header.php';
 <div class="page-header-bar">
     <div>
         <h2>Riwayat Absensi &amp; Kehadiran Saya</h2>
-        <p>Rekam jejak kehadiran Anda pada kegiatan Latihan Rutin maupun Program Kerja UKM Olahraga.</p>
+        <p>Rekam jejak kehadiran Anda pada kegiatan Latihan Rutin, Kumpulan, maupun Program Kerja UKM Olahraga.</p>
     </div>
     <div class="action-btns" style="display:flex;gap:8px;flex-wrap:wrap;">
         <a href="absen_latihan.php" class="btn btn-primary"><i class="fa-solid fa-person-running"></i> Buka Absen Latihan</a>
+        <a href="absen_kumpulan.php" class="btn btn-outline"><i class="fa-solid fa-users-rectangle"></i> Buka Absen Kumpulan</a>
         <a href="absen_proker.php" class="btn btn-navy"><i class="fa-solid fa-clipboard-check"></i> Buka Absen Proker</a>
     </div>
 </div>

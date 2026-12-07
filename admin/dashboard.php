@@ -64,11 +64,12 @@ $angkatanRows = $pdo->query("
     ORDER BY angkatan ASC
 ")->fetchAll();
 
-// 4. Informasi Kegiatan Terbaru
+// 4. Informasi Kegiatan & Agenda Terbaru
 $kegiatanTerbaru = $pdo->query("
-    SELECT k.*, d.nama_divisi
+    SELECT k.*, d.nama_divisi, p.id_progja, p.kategori AS progja_kategori
     FROM kegiatan k
     LEFT JOIN divisi d ON d.id_divisi = k.id_divisi
+    LEFT JOIN program_kerja p ON p.id_kegiatan = k.id_kegiatan
     ORDER BY k.tanggal DESC, k.id_kegiatan DESC
     LIMIT 5
 ")->fetchAll();
@@ -210,11 +211,11 @@ include dirname(__DIR__) . '/includes/header.php';
         <a href="<?= BASE_URL ?>/admin/program_kerja/index.php" class="btn btn-primary">
             <i class="fa-solid fa-list-check"></i> Program Kerja
         </a>
-        <a href="<?= BASE_URL ?>/admin/kegiatan/tambah.php" class="btn btn-navy">
-            <i class="fa-solid fa-calendar-plus"></i> + Kegiatan Baru
+        <a href="<?= BASE_URL ?>/admin/agenda/tambah.php" class="btn btn-navy">
+            <i class="fa-solid fa-calendar-plus"></i> + Tambah Agenda
         </a>
         <a href="<?= BASE_URL ?>/admin/absensi/latihan.php" class="btn btn-outline">
-            <i class="fa-solid fa-clipboard-check"></i> Input Absensi
+            <i class="fa-solid fa-clipboard-check"></i> Absensi Latihan Rutin
         </a>
         <a href="<?= BASE_URL ?>/admin/laporan/index.php" class="btn btn-outline">
             <i class="fa-solid fa-print"></i> Laporan
@@ -338,7 +339,7 @@ include dirname(__DIR__) . '/includes/header.php';
                 <i class="fa-solid fa-calendar-days" style="color:#60a5fa;"></i>
                 <span>Informasi Kegiatan Terbaru</span>
             </h3>
-            <a href="<?= BASE_URL ?>/admin/kegiatan/index.php" class="btn btn-sm btn-outline">Lihat Semua</a>
+            <a href="<?= BASE_URL ?>/admin/agenda/index.php" class="btn btn-sm btn-outline">Lihat Agenda</a>
         </div>
         <div class="table-responsive">
             <table class="table">
@@ -355,9 +356,20 @@ include dirname(__DIR__) . '/includes/header.php';
                         <tr><td colspan="4" style="text-align:center;padding:24px;color:#94a3b8;">Belum ada data kegiatan.</td></tr>
                     <?php else: ?>
                         <?php foreach ($kegiatanTerbaru as $k): ?>
+                            <?php
+                            $kUrl = BASE_URL . '/admin/agenda/index.php';
+                            if (!empty($k['id_progja'])) {
+                                $kFolder = (($k['progja_kategori'] ?? 'Program Kerja') === 'Agenda') ? 'agenda' : 'program_kerja';
+                                $kUrl = BASE_URL . '/admin/' . $kFolder . '/detail.php?id=' . (int)$k['id_progja'];
+                            } elseif ($k['jenis_kegiatan'] === 'Kumpulan') {
+                                $kUrl = BASE_URL . '/admin/absensi/kumpulan.php?id_kegiatan=' . (int)$k['id_kegiatan'];
+                            } elseif ($k['jenis_kegiatan'] === 'Latihan Rutin') {
+                                $kUrl = BASE_URL . '/admin/absensi/latihan.php?id_kegiatan=' . (int)$k['id_kegiatan'];
+                            }
+                            ?>
                             <tr>
                                 <td>
-                                    <a href="<?= BASE_URL ?>/admin/kegiatan/detail.php?id=<?= (int)$k['id_kegiatan'] ?>" style="font-weight:700;color:#f8fafc;">
+                                    <a href="<?= e($kUrl) ?>" style="font-weight:700;color:#f8fafc;">
                                         <?= e($k['nama_kegiatan']) ?>
                                     </a>
                                     <div style="font-size:12px;color:#94a3b8;margin-top:2px;">

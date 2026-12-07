@@ -402,7 +402,11 @@ include dirname(__DIR__) . '/includes/header.php';
     <div class="hero-action-buttons">
         <a href="absen_latihan.php" class="btn btn-primary">
             <i class="fa-solid fa-person-running"></i>
-            <span>Absen Latihan</span>
+            <span>Absensi Latihan Rutin</span>
+        </a>
+        <a href="absen_kumpulan.php" class="btn btn-outline" style="border-color:rgba(16,185,129,0.45);color:#34d399;">
+            <i class="fa-solid fa-users-rectangle"></i>
+            <span>Absensi Kumpulan</span>
         </a>
         <a href="absen_proker.php" class="btn btn-outline" style="border-color:rgba(56,189,248,0.4);color:#38bdf8;">
             <i class="fa-solid fa-clipboard-check"></i>

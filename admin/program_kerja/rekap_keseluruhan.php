@@ -6,22 +6,24 @@
 
 require_once dirname(__DIR__, 2) . '/auth/auth_check.php';
 require_admin();
+require_once dirname(__DIR__, 2) . '/includes/progja_mode_helper.php';
 
-$pageTitle  = 'Rekap Keseluruhan Program Kerja & Kontribusi Anggota';
-$activeMenu = 'progja';
+$pm = resolve_progja_mode($PROKER_MODE ?? null);
+$pageTitle  = 'Rekap Keseluruhan ' . $pm['label'] . ' & Kontribusi Anggota';
+$activeMenu = $pm['active_menu'];
 
 // Ambil Periode Angkatan 2024
 $stmtPeriode = $pdo->query("SELECT * FROM periode_kepengurusan WHERE angkatan = '2024' ORDER BY id_periode DESC LIMIT 1");
 $periodeAktif = $stmtPeriode->fetch();
 $idPeriode = (int)($periodeAktif['id_periode'] ?? 1);
 
-// Ambil Seluruh Program Kerja Periode Ini
+// Ambil Seluruh Program Kerja / Agenda Periode Ini
 $stmtAllProker = $pdo->prepare("
     SELECT * FROM program_kerja
-    WHERE id_periode = :id_periode
+    WHERE id_periode = :id_periode AND kategori = :kategori
     ORDER BY tanggal_mulai ASC, id_progja ASC
 ");
-$stmtAllProker->execute([':id_periode' => $idPeriode]);
+$stmtAllProker->execute([':id_periode' => $idPeriode, ':kategori' => $pm['kategori']]);
 $allProkers = $stmtAllProker->fetchAll();
 
 $totalProkerSemua = count($allProkers);
@@ -66,13 +68,16 @@ $stmtMembers = $pdo->prepare("
 $stmtMembers->execute($params);
 $rawMembers = $stmtMembers->fetchAll();
 
-// Ambil Seluruh Record Absensi yang terhubung ke Program Kerja
-$absensiRecords = $pdo->query("
+// Ambil Seluruh Record Absensi yang terhubung ke Program Kerja / Agenda sesuai kategori
+$absensiRecords = $pdo->prepare("
     SELECT ab.id_anggota, ab.id_progja, ab.id_kegiatan, ab.status_kehadiran, p.id_progja AS proker_id
     FROM absensi ab
     LEFT JOIN program_kerja p ON (ab.id_progja = p.id_progja OR (p.id_kegiatan IS NOT NULL AND ab.id_kegiatan = p.id_kegiatan))
-    WHERE ab.tipe_absensi = 'Program Kerja' OR ab.id_progja IS NOT NULL
-")->fetchAll();
+    WHERE (ab.tipe_absensi = :tipe_abs OR ab.id_progja IS NOT NULL)
+      AND (p.kategori = :kategori OR p.id_progja IS NULL)
+");
+$absensiRecords->execute([':tipe_abs' => $pm['tipe_absensi'], ':kategori' => $pm['kategori']]);
+$absensiRecords = $absensiRecords->fetchAll();
 
 // Susun map absensi [id_anggota][id_progja] => status
 $attendanceMap = [];
@@ -173,18 +178,20 @@ include dirname(__DIR__, 2) . '/includes/header.php';
 <div class="page-header-bar">
     <div>
         <div style="font-size:12.5px;color:#94a3b8;margin-bottom:4px;display:flex;align-items:center;gap:6px;">
-            <a href="index.php" style="color:#60a5fa;">Program Kerja Angkatan 2024</a>
+            <a href="index.php" style="color:#60a5fa;"><?= $pm['is_agenda'] ? 'Agenda UKM Olahraga' : 'Program Kerja Angkatan 2024' ?></a>
             <span>/</span>
             <span>Rekap Keseluruhan &amp; Kontribusi</span>
         </div>
-        <h2>Rekapitulasi Program Kerja &amp; Kontribusi Anggota</h2>
-        <p>Laporan komprehensif tingkat keaktifan dan partisipasi anggota UKM Olahraga pada kepengurusan Angkatan 2024.</p>
+        <h2>Rekapitulasi <?= e($pm['label']) ?> &amp; Kontribusi Anggota</h2>
+        <p>Laporan komprehensif tingkat keaktifan dan partisipasi anggota UKM Olahraga pada <?= e($pm['label_lower']) ?> periode ini.</p>
     </div>
     <div class="action-btns" style="display:flex;gap:8px;flex-wrap:wrap;">
-        <a href="lpj_periode.php?id_periode=<?= $idPeriode ?>" class="btn btn-success" style="font-weight:600;">
-            <i class="fa-solid fa-file-contract"></i>
-            <span>LPJ Akhir Periode</span>
-        </a>
+        <?php if (!$pm['is_agenda']): ?>
+            <a href="lpj_periode.php?id_periode=<?= $idPeriode ?>" class="btn btn-success" style="font-weight:600;">
+                <i class="fa-solid fa-file-contract"></i>
+                <span>LPJ Akhir Periode</span>
+            </a>
+        <?php endif; ?>
         <button type="button" class="btn btn-primary" onclick="window.print()" style="font-weight:600;">
             <i class="fa-solid fa-print"></i>
             <span>Cetak Rekapitulasi Lengkap</span>
@@ -210,9 +217,9 @@ include dirname(__DIR__, 2) . '/includes/header.php';
 <div class="stats-grid">
     <div class="stat-card">
         <div class="stat-info">
-            <span class="stat-label">Total Program Kerja</span>
+            <span class="stat-label">Total <?= e($pm['label']) ?></span>
             <span class="stat-value"><?= $totalProkerSemua ?></span>
-            <span class="stat-desc"><?= $totalProkerEvaluasi ?> Proker berjalan/selesai</span>
+            <span class="stat-desc"><?= $totalProkerEvaluasi ?> <?= e($pm['label']) ?> berjalan/selesai</span>
         </div>
         <div class="stat-icon stat-icon-navy">
             <i class="fa-solid fa-clipboard-list"></i>

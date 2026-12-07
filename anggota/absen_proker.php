@@ -6,9 +6,12 @@
 
 require_once dirname(__DIR__) . '/auth/auth_check.php';
 require_anggota();
+require_once dirname(__DIR__) . '/includes/progja_mode_helper.php';
 
-$pageTitle  = 'Absen Program Kerja';
+$pm = resolve_progja_mode($_REQUEST['mode'] ?? null);
+$pageTitle  = 'Absen ' . $pm['label'];
 $activeMenu = 'absen_proker';
+$modeQuery  = $pm['is_agenda'] ? '?mode=agenda' : '';
 
 $idAnggota = (int)($_SESSION['id_anggota'] ?? 0);
 
@@ -17,11 +20,12 @@ $stmtPeriode = $pdo->query("SELECT * FROM periode_kepengurusan WHERE status = 'A
 $periodeAktif = $stmtPeriode->fetch();
 $idPeriode = (int)($periodeAktif['id_periode'] ?? 1);
 
-// Proses Presensi Mandiri Proker
+// Proses Presensi Mandiri Proker / Agenda
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_presensi_proker'])) {
+    verify_csrf();
     if (is_pembina_anggota($pdo, $idAnggota)) {
         set_flash('info', 'Jabatan Pembina tidak termasuk dalam pencatatan absensi.');
-        header('Location: absen_proker.php');
+        header('Location: absen_proker.php' . $modeQuery);
         exit;
     }
     $idKegiatan = (int)($_POST['id_kegiatan'] ?? 0);
@@ -32,40 +36,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_presensi_proke
     if ($idKegiatan > 0 && $idAnggota > 0) {
         $stmtAbs = $pdo->prepare("
             INSERT INTO absensi (id_kegiatan, id_progja, id_anggota, tipe_absensi, status_kehadiran, keterangan, waktu_absen)
-            VALUES (:id_keg, :id_prj, :id_agt, 'Program Kerja', :st, :ket, NOW())
+            VALUES (:id_keg, :id_prj, :id_agt, :tipe_abs, :st, :ket, NOW())
             ON DUPLICATE KEY UPDATE 
+                tipe_absensi     = VALUES(tipe_absensi),
                 status_kehadiran = VALUES(status_kehadiran),
-                keterangan = VALUES(keterangan),
-                id_progja = VALUES(id_progja),
-                waktu_absen = NOW()
+                keterangan       = VALUES(keterangan),
+                id_progja        = VALUES(id_progja),
+                waktu_absen      = NOW()
         ");
         $stmtAbs->execute([
-            ':id_keg' => $idKegiatan,
-            ':id_prj' => $idProgja > 0 ? $idProgja : null,
-            ':id_agt' => $idAnggota,
-            ':st'     => $statusKhd,
-            ':ket'    => $keterangan !== '' ? $keterangan : 'Presensi mandiri kegiatan program kerja'
+            ':id_keg'   => $idKegiatan,
+            ':id_prj'   => $idProgja > 0 ? $idProgja : null,
+            ':id_agt'   => $idAnggota,
+            ':tipe_abs' => $pm['tipe_absensi'],
+            ':st'       => $statusKhd,
+            ':ket'      => $keterangan !== '' ? $keterangan : ('Presensi mandiri kegiatan ' . $pm['label_lower'])
         ]);
-        set_flash('success', 'Presensi program kerja berhasil dicatat!');
+        set_flash('success', 'Presensi ' . $pm['label_lower'] . ' berhasil dicatat!');
     }
-    header('Location: absen_proker.php');
+    header('Location: absen_proker.php' . $modeQuery);
     exit;
 }
 
-// Ambil seluruh program kerja kepengurusan periode aktif beserta status absensi anggota ini
+// Ambil seluruh program kerja / agenda kepengurusan periode aktif beserta status absensi anggota ini
 $stmtProker = $pdo->prepare("
     SELECT p.*, d.nama_divisi, k.id_kegiatan, k.status_kegiatan,
            ab.status_kehadiran, ab.keterangan AS ket_absen, ab.waktu_absen
     FROM program_kerja p
     LEFT JOIN divisi d ON p.id_divisi = d.id_divisi
-    LEFT JOIN kegiatan k ON p.id_kegiatan = k.id_kegiatan OR (k.jenis_kegiatan = 'Program Kerja' AND k.nama_kegiatan LIKE CONCAT('%', p.nama_progja, '%'))
+    LEFT JOIN kegiatan k ON p.id_kegiatan = k.id_kegiatan OR (k.jenis_kegiatan = :jenis_keg AND k.nama_kegiatan LIKE CONCAT('%', p.nama_progja, '%'))
     LEFT JOIN absensi ab ON k.id_kegiatan = ab.id_kegiatan AND ab.id_anggota = :id_agt
-    WHERE p.id_periode = :id_per
+    WHERE p.id_periode = :id_per AND p.kategori = :kategori
     ORDER BY p.tanggal_mulai DESC, p.id_progja DESC
 ");
 $stmtProker->execute([
-    ':id_agt' => $idAnggota,
-    ':id_per' => $idPeriode
+    ':jenis_keg' => $pm['jenis_keg'],
+    ':id_agt'    => $idAnggota,
+    ':id_per'    => $idPeriode,
+    ':kategori'  => $pm['kategori']
 ]);
 $prokerList = $stmtProker->fetchAll();
 
@@ -116,12 +124,14 @@ include dirname(__DIR__) . '/includes/header.php';
 
 <div class="page-header-bar">
     <div>
-        <h2>Absen Program Kerja</h2>
-        <p>Catatan kehadiran dan evaluasi kontribusi Anda pada Program Kerja Kepengurusan Angkatan 2024 (TA 2026/2027).</p>
+        <h2>Absen <?= e($pm['label']) ?></h2>
+        <p>Catatan kehadiran dan evaluasi kontribusi Anda pada <?= e($pm['label']) ?> UKM Olahraga.</p>
     </div>
-    <div class="action-btns">
-        <a href="absen_latihan.php" class="btn btn-outline"><i class="fa-solid fa-person-running"></i> Beralih ke Absen Latihan</a>
-        <a href="absen_proker.php" class="btn btn-primary"><i class="fa-solid fa-clipboard-check"></i> Absen Program Kerja</a>
+    <div class="action-btns" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a href="absen_latihan.php" class="btn btn-outline"><i class="fa-solid fa-person-running"></i> Absensi Latihan Rutin</a>
+        <a href="absen_kumpulan.php" class="btn btn-outline"><i class="fa-solid fa-users-rectangle"></i> Absensi Kumpulan</a>
+        <a href="absen_proker.php" class="btn <?= !$pm['is_agenda'] ? 'btn-primary' : 'btn-outline' ?>"><i class="fa-solid fa-clipboard-check"></i> Absen Program Kerja</a>
+        <a href="absen_proker.php?mode=agenda" class="btn <?= $pm['is_agenda'] ? 'btn-primary' : 'btn-outline' ?>"><i class="fa-solid fa-calendar-check"></i> Absen Agenda</a>
     </div>
 </div>
 
@@ -211,8 +221,10 @@ include dirname(__DIR__) . '/includes/header.php';
                     <?php endif; ?>
                 </div>
 
-                <form method="POST" action="" style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;">
+                <form method="POST" action="absen_proker.php<?= $modeQuery ?>" style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;">
+                    <?= csrf_field() ?>
                     <input type="hidden" name="action_presensi_proker" value="1">
+                    <input type="hidden" name="mode" value="<?= e($pm['mode']) ?>">
                     <input type="hidden" name="id_kegiatan" value="<?= (int)$prokerSaatIni['id_kegiatan'] ?>">
                     <input type="hidden" name="id_progja" value="<?= (int)$prokerSaatIni['id_progja'] ?>">
                     
@@ -244,8 +256,8 @@ include dirname(__DIR__) . '/includes/header.php';
 <!-- Tabel Rekapitulasi Presensi Program Kerja -->
 <div class="card">
     <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;">
-        <h3 class="card-title"><i class="fa-solid fa-tasks" style="color:#38bdf8;margin-right:8px;"></i> Daftar Presensi &amp; Rekap Partisipasi Proker Saya</h3>
-        <span style="font-size:12px;color:#94a3b8;">Total: <?= $totalProker ?> Program Kerja</span>
+        <h3 class="card-title"><i class="fa-solid fa-tasks" style="color:#38bdf8;margin-right:8px;"></i> Daftar Presensi &amp; Rekap Partisipasi <?= e($pm['label']) ?> Saya</h3>
+        <span style="font-size:12px;color:#94a3b8;">Total: <?= $totalProker ?> <?= e($pm['label']) ?></span>
     </div>
     <div class="table-responsive">
         <table class="table">

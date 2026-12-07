@@ -6,24 +6,41 @@
 
 require_once dirname(__DIR__, 2) . '/auth/auth_check.php';
 require_admin();
+require_once dirname(__DIR__, 2) . '/includes/progja_mode_helper.php';
 
-$pageTitle  = 'Manajemen Absensi Program Kerja';
+$reqMode      = strtolower(trim((string)($_REQUEST['mode'] ?? '')));
+$paramProgja  = (int)($_REQUEST['id_progja'] ?? 0);
+$linkedProgja = null;
+
+if ($paramProgja > 0) {
+    $stmtP = $pdo->prepare("SELECT * FROM program_kerja WHERE id_progja = :id");
+    $stmtP->execute([':id' => $paramProgja]);
+    $linkedProgja = $stmtP->fetch();
+    if ($linkedProgja && ($linkedProgja['kategori'] ?? 'Program Kerja') === 'Agenda') {
+        $reqMode = 'agenda';
+    }
+}
+
+$pm = resolve_progja_mode($reqMode === 'agenda' ? 'agenda' : 'proker');
+$pageTitle  = 'Manajemen Absensi ' . $pm['label'];
 $activeMenu = 'absensi_proker';
+$adminFolder = $pm['is_agenda'] ? 'agenda' : 'program_kerja';
+$modeQuery   = $pm['is_agenda'] ? '&mode=agenda' : '';
 
-// Handler Buka / Ubah Status Proker dari Halaman Absensi
+// Handler Buka / Ubah Status Proker/Agenda dari Halaman Absensi
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'set_status_proker') {
     verify_csrf();
     $idPrj = (int)($_POST['id_progja'] ?? 0);
     $newSt = trim($_POST['new_status'] ?? '');
     if ($idPrj > 0 && in_array($newSt, ['Belum Terlaksana', 'Sedang Terlaksana', 'Terlaksana'], true)) {
         $pdo->prepare("UPDATE program_kerja SET status = :st WHERE id_progja = :id")->execute([':st' => $newSt, ':id' => $idPrj]);
-        set_flash('success', "Status program kerja berhasil diubah menjadi: {$newSt}.");
+        set_flash('success', "Status {$pm['label_lower']} berhasil diubah menjadi: {$newSt}.");
     }
-    header('Location: proker.php?id_progja=' . $idPrj);
+    header('Location: proker.php?id_progja=' . $idPrj . $modeQuery);
     exit;
 }
 
-// Simpan / Perbarui Data Absensi Program Kerja
+// Simpan / Perbarui Data Absensi Program Kerja / Agenda
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_absensi') {
     verify_csrf();
 
@@ -43,9 +60,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
         try {
             $stmtUpsert = $pdo->prepare("
                 INSERT INTO absensi (id_kegiatan, id_progja, id_anggota, tipe_absensi, status_kehadiran, waktu_absen, keterangan)
-                VALUES (:keg, :prj, :agt, 'Program Kerja', :st, NOW(), :ket)
+                VALUES (:keg, :prj, :agt, :tipe_abs, :st, NOW(), :ket)
                 ON DUPLICATE KEY UPDATE
                     id_progja        = COALESCE(VALUES(id_progja), id_progja),
+                    tipe_absensi     = VALUES(tipe_absensi),
                     status_kehadiran = VALUES(status_kehadiran),
                     keterangan       = VALUES(keterangan),
                     waktu_absen      = NOW()
@@ -60,19 +78,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
                 $ket = trim($ketMap[$idAgt] ?? '');
 
                 $stmtUpsert->execute([
-                    ':keg' => $idKegiatan,
-                    ':prj' => $idProgja > 0 ? $idProgja : null,
-                    ':agt' => $idAgt,
-                    ':st'  => $validSt,
-                    ':ket' => $ket
+                    ':keg'      => $idKegiatan,
+                    ':prj'      => $idProgja > 0 ? $idProgja : null,
+                    ':agt'      => $idAgt,
+                    ':tipe_abs' => $pm['tipe_absensi'],
+                    ':st'       => $validSt,
+                    ':ket'      => $ket
                 ]);
             }
 
             $pdo->commit();
-            set_flash('success', 'Data absensi program kerja berhasil disimpan dan diperbarui.');
+            set_flash('success', "Data absensi {$pm['label_lower']} berhasil disimpan dan diperbarui.");
         } catch (Exception $ex) {
             $pdo->rollBack();
-            set_flash('danger', 'Gagal menyimpan absensi proker: ' . $ex->getMessage());
+            set_flash('danger', "Gagal menyimpan absensi {$pm['label_lower']}: " . $ex->getMessage());
         }
     }
 
@@ -80,49 +99,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
     if ($idProgja > 0) {
         $retUrl .= '&id_progja=' . $idProgja;
     }
+    $retUrl .= $modeQuery;
     header('Location: ' . $retUrl);
     exit;
 }
 
-// Cek apakah ada parameter id_progja dari URL
-$paramProgja = (int)($_GET['id_progja'] ?? 0);
-$linkedProgja = null;
-
-if ($paramProgja > 0) {
-    $stmtP = $pdo->prepare("SELECT * FROM program_kerja WHERE id_progja = :id");
-    $stmtP->execute([':id' => $paramProgja]);
-    $linkedProgja = $stmtP->fetch();
-
-    if ($linkedProgja && empty($linkedProgja['id_kegiatan'])) {
-        // Jika proker belum punya kegiatan pendamping di tabel kegiatan, buat otomatis
-        $stmtNewKeg = $pdo->prepare("
-            INSERT INTO kegiatan (kode_kegiatan, nama_kegiatan, jenis_kegiatan, id_divisi, tanggal, waktu_mulai, waktu_selesai, lokasi, deskripsi, status_kegiatan)
-            VALUES (:kode, :nama, 'Program Kerja', :div, :tgl, '08:00:00', '17:00:00', :lok, :desk, :st)
-        ");
-        $stmtNewKeg->execute([
-            ':kode' => 'KEG-' . $linkedProgja['kode_progja'],
-            ':nama' => $linkedProgja['nama_progja'],
-            ':div'  => $linkedProgja['id_divisi'],
-            ':tgl'  => $linkedProgja['tanggal_mulai'],
-            ':lok'  => $linkedProgja['lokasi'],
-            ':desk' => $linkedProgja['deskripsi'],
-            ':st'   => $linkedProgja['status'] === 'Terlaksana' ? 'Selesai' : ($linkedProgja['status'] === 'Sedang Terlaksana' ? 'Berlangsung' : 'Direncanakan')
-        ]);
-        $newKegId = (int)$pdo->lastInsertId();
-        $pdo->prepare("UPDATE program_kerja SET id_kegiatan = :keg WHERE id_progja = :id")->execute([':keg' => $newKegId, ':id' => $paramProgja]);
-        $linkedProgja['id_kegiatan'] = $newKegId;
-    }
+if ($linkedProgja && empty($linkedProgja['id_kegiatan'])) {
+    // Jika proker/agenda belum punya kegiatan pendamping di tabel kegiatan, buat otomatis
+    $stmtNewKeg = $pdo->prepare("
+        INSERT INTO kegiatan (kode_kegiatan, nama_kegiatan, jenis_kegiatan, id_divisi, tanggal, waktu_mulai, waktu_selesai, lokasi, deskripsi, status_kegiatan)
+        VALUES (:kode, :nama, :jenis_keg, :div, :tgl, '08:00:00', '17:00:00', :lok, :desk, :st)
+    ");
+    $stmtNewKeg->execute([
+        ':kode'      => 'KEG-' . $linkedProgja['kode_progja'],
+        ':nama'      => $linkedProgja['nama_progja'],
+        ':jenis_keg' => $pm['jenis_keg'],
+        ':div'       => $linkedProgja['id_divisi'],
+        ':tgl'       => $linkedProgja['tanggal_mulai'],
+        ':lok'       => $linkedProgja['lokasi'],
+        ':desk'      => $linkedProgja['deskripsi'],
+        ':st'        => $linkedProgja['status'] === 'Terlaksana' ? 'Selesai' : ($linkedProgja['status'] === 'Sedang Terlaksana' ? 'Berlangsung' : 'Direncanakan')
+    ]);
+    $newKegId = (int)$pdo->lastInsertId();
+    $pdo->prepare("UPDATE program_kerja SET id_kegiatan = :keg WHERE id_progja = :id")->execute([':keg' => $newKegId, ':id' => $paramProgja]);
+    $linkedProgja['id_kegiatan'] = $newKegId;
 }
 
-// Ambil seluruh kegiatan bertipe 'Program Kerja' dan sambungkan dengan data proker
-$prokerList = $pdo->query("
+// Ambil seluruh kegiatan bertipe sesuai mode ('Program Kerja' atau 'Agenda')
+$stProkList = $pdo->prepare("
     SELECT k.*, p.id_progja, p.status AS status_progja, p.kode_progja,
            (SELECT COUNT(*) FROM absensi a JOIN anggota ag ON a.id_anggota = ag.id_anggota LEFT JOIN jabatan j ON ag.id_jabatan = j.id_jabatan WHERE a.id_kegiatan = k.id_kegiatan AND LOWER(COALESCE(j.nama_jabatan, '')) != 'pembina') AS total_tercatat
     FROM kegiatan k
     LEFT JOIN program_kerja p ON p.id_kegiatan = k.id_kegiatan
-    WHERE k.jenis_kegiatan = 'Program Kerja'
+    WHERE k.jenis_kegiatan = :jenis_keg
     ORDER BY k.tanggal DESC, k.id_kegiatan DESC
-")->fetchAll();
+");
+$stProkList->execute([':jenis_keg' => $pm['jenis_keg']]);
+$prokerList = $stProkList->fetchAll();
 
 $selectedId = 0;
 if ($linkedProgja && !empty($linkedProgja['id_kegiatan'])) {
@@ -171,35 +184,40 @@ include dirname(__DIR__, 2) . '/includes/header.php';
 <div class="page-header-bar">
     <div>
         <div style="font-size:12.5px;color:#94a3b8;margin-bottom:4px;">
-            <a href="<?= BASE_URL ?>/admin/program_kerja/index.php" style="color:#60a5fa;">Program Kerja Angkatan 2024</a>
+            <a href="<?= BASE_URL ?>/admin/<?= $adminFolder ?>/index.php" style="color:#60a5fa;"><?= $pm['is_agenda'] ? 'Agenda UKM Olahraga' : 'Program Kerja Angkatan 2024' ?></a>
             <span>/</span>
-            <span>Absensi Program Kerja</span>
+            <span>Absensi <?= e($pm['label']) ?></span>
         </div>
-        <h2>Manajemen Absensi Program Kerja</h2>
-        <p>Catat dan kelola kehadiran panitia serta anggota pada kegiatan program kerja kepengurusan UKM Olahraga.</p>
+        <h2>Manajemen Absensi <?= e($pm['label']) ?></h2>
+        <p>Catat dan kelola kehadiran panitia serta anggota pada kegiatan <?= e($pm['label_lower']) ?> UKM Olahraga.</p>
     </div>
     <div class="action-btns" style="display:flex;gap:8px;flex-wrap:wrap;">
-        <a href="latihan.php" class="btn btn-outline"><i class="fa-solid fa-person-running"></i> Absensi Latihan</a>
-        <a href="proker.php" class="btn btn-primary"><i class="fa-solid fa-clipboard-check"></i> Absensi Program Kerja</a>
+        <a href="latihan.php" class="btn btn-outline"><i class="fa-solid fa-person-running"></i> Absensi Latihan Rutin</a>
+        <a href="kumpulan.php" class="btn btn-outline"><i class="fa-solid fa-users-rectangle"></i> Absensi Kumpulan</a>
+        <a href="proker.php" class="btn <?= !$pm['is_agenda'] ? 'btn-primary' : 'btn-outline' ?>"><i class="fa-solid fa-clipboard-check"></i> Absensi Program Kerja</a>
+        <a href="proker.php?mode=agenda" class="btn <?= $pm['is_agenda'] ? 'btn-primary' : 'btn-outline' ?>"><i class="fa-solid fa-calendar-check"></i> Absensi Agenda</a>
         <?php if ($linkedProgja): ?>
-            <a href="<?= BASE_URL ?>/admin/program_kerja/detail.php?id=<?= (int)$linkedProgja['id_progja'] ?>" class="btn btn-navy">
+            <a href="<?= BASE_URL ?>/admin/<?= $adminFolder ?>/detail.php?id=<?= (int)$linkedProgja['id_progja'] ?>" class="btn btn-navy">
                 <i class="fa-solid fa-eye"></i>
-                <span>Detail Proker</span>
+                <span>Detail <?= e($pm['label']) ?></span>
             </a>
         <?php endif; ?>
-        <a href="<?= BASE_URL ?>/admin/program_kerja/rekap_keseluruhan.php" class="btn btn-outline">
+        <a href="<?= BASE_URL ?>/admin/<?= $adminFolder ?>/rekap_keseluruhan.php" class="btn btn-outline">
             <i class="fa-solid fa-chart-pie"></i>
             <span>Rekap Keseluruhan</span>
         </a>
     </div>
 </div>
 
-<!-- Pemilih Kegiatan Program Kerja -->
+<!-- Pemilih Kegiatan Program Kerja / Agenda -->
 <div class="card" style="margin-bottom:20px;">
     <div class="card-body">
         <form method="GET" action="proker.php" class="filter-bar" style="margin-bottom:0;">
+            <?php if ($pm['is_agenda']): ?>
+                <input type="hidden" name="mode" value="agenda">
+            <?php endif; ?>
             <div class="filter-group" style="flex:3;">
-                <label for="id_kegiatan">Pilih Kegiatan Program Kerja:</label>
+                <label for="id_kegiatan">Pilih <?= e($pm['label']) ?>:</label>
                 <select id="id_kegiatan" name="id_kegiatan" class="form-control" onchange="this.form.submit()">
                     <?php foreach ($prokerList as $pk): ?>
                         <option value="<?= (int)$pk['id_kegiatan'] ?>" <?= (int)$pk['id_kegiatan'] === $selectedId ? 'selected' : '' ?>>
@@ -213,7 +231,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                 </select>
             </div>
             <div class="action-btns">
-                <button type="submit" class="btn btn-navy">Tampilkan Absensi Proker</button>
+                <button type="submit" class="btn btn-navy">Tampilkan Absensi <?= e($pm['label']) ?></button>
             </div>
         </form>
     </div>
@@ -241,8 +259,9 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="set_status_proker">
                     <input type="hidden" name="id_progja" value="<?= (int)$linkedProgja['id_progja'] ?>">
+                    <input type="hidden" name="mode" value="<?= e($pm['mode']) ?>">
                     <input type="hidden" name="new_status" value="Sedang Terlaksana">
-                    <button type="submit" class="btn btn-sm btn-primary" onclick="return confirm('Mulai program kerja dan buka absensi?')">
+                    <button type="submit" class="btn btn-sm btn-primary" onclick="return confirm('Mulai <?= e($pm['label_lower']) ?> dan buka absensi?')">
                         <i class="fa-solid fa-play"></i>
                         <span>Buka Absensi Sekarang</span>
                     </button>
@@ -254,14 +273,14 @@ include dirname(__DIR__, 2) . '/includes/header.php';
             <div style="display:flex;align-items:center;gap:12px;">
                 <i class="fa-solid fa-circle-check" style="font-size:22px;"></i>
                 <div>
-                    <strong style="font-size:14px;">Status Program Kerja: Terlaksana (Selesai)</strong>
+                    <strong style="font-size:14px;">Status <?= e($pm['label']) ?>: Terlaksana (Selesai)</strong>
                     <div style="font-size:13px;color:#a7f3d0;margin-top:2px;">
-                        Program kerja telah sukses diselenggarakan. Data absensi di bawah ini telah dikunci untuk arsip rekapitulasi keaktifan organisasi. Anda tetap dapat memperbarui jika ada data susulan.
+                        <?= e($pm['label']) ?> telah sukses diselenggarakan. Data absensi di bawah ini telah dikunci untuk arsip rekapitulasi keaktifan organisasi. Anda tetap dapat memperbarui jika ada data susulan.
                     </div>
                 </div>
             </div>
             <?php if ($linkedProgja): ?>
-                <a href="<?= BASE_URL ?>/admin/program_kerja/detail.php?id=<?= (int)$linkedProgja['id_progja'] ?>" class="btn btn-sm btn-success">
+                <a href="<?= BASE_URL ?>/admin/<?= $adminFolder ?>/detail.php?id=<?= (int)$linkedProgja['id_progja'] ?>" class="btn btn-sm btn-success">
                     Lihat Rekapitulasi Lengkap
                 </a>
             <?php endif; ?>
@@ -273,7 +292,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                 <div>
                     <strong style="font-size:14px;">Status: Sedang Terlaksana (Absensi Terbuka)</strong>
                     <div style="font-size:13px;color:#bae6fd;margin-top:2px;">
-                        Silakan centang status kehadiran untuk masing-masing panitia atau peserta program kerja, kemudian klik Simpan.
+                        Silakan centang status kehadiran untuk masing-masing panitia atau peserta, kemudian klik Simpan.
                     </div>
                 </div>
             </div>
@@ -282,6 +301,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="set_status_proker">
                     <input type="hidden" name="id_progja" value="<?= (int)$linkedProgja['id_progja'] ?>">
+                    <input type="hidden" name="mode" value="<?= e($pm['mode']) ?>">
                     <input type="hidden" name="new_status" value="Terlaksana">
                     <button type="submit" class="btn btn-sm btn-navy" onclick="return confirm('Selesaikan kegiatan ini dan kunci absensi?')">
                         <i class="fa-solid fa-check"></i>
@@ -313,6 +333,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
         <form method="POST" action="proker.php">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="save_absensi">
+            <input type="hidden" name="mode" value="<?= e($pm['mode']) ?>">
             <input type="hidden" name="id_kegiatan" value="<?= (int)$selectedProker['id_kegiatan'] ?>">
             <input type="hidden" name="id_progja" value="<?= (int)($linkedProgja['id_progja'] ?? 0) ?>">
 

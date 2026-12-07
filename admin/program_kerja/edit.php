@@ -5,9 +5,11 @@
 
 require_once dirname(__DIR__, 2) . '/auth/auth_check.php';
 require_admin();
+require_once dirname(__DIR__, 2) . '/includes/progja_mode_helper.php';
 
-$pageTitle  = 'Edit Program Kerja';
-$activeMenu = 'progja';
+$pm = resolve_progja_mode($PROKER_MODE ?? null);
+$pageTitle  = 'Edit ' . $pm['label'];
+$activeMenu = $pm['active_menu'];
 
 $idProgja = (int)($_GET['id'] ?? 0);
 if ($idProgja <= 0) {
@@ -15,12 +17,12 @@ if ($idProgja <= 0) {
     exit;
 }
 
-$stmtP = $pdo->prepare("SELECT * FROM program_kerja WHERE id_progja = :id");
-$stmtP->execute([':id' => $idProgja]);
+$stmtP = $pdo->prepare("SELECT * FROM program_kerja WHERE id_progja = :id AND kategori = :kat");
+$stmtP->execute([':id' => $idProgja, ':kat' => $pm['kategori']]);
 $progja = $stmtP->fetch();
 
 if (!$progja) {
-    set_flash('danger', 'Data program kerja tidak ditemukan.');
+    set_flash('danger', 'Data ' . $pm['label_lower'] . ' tidak ditemukan.');
     header('Location: index.php');
     exit;
 }
@@ -301,14 +303,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // Buat jika belum terhubung
                 $stmtKeg = $pdo->prepare("
                     INSERT INTO kegiatan (kode_kegiatan, nama_kegiatan, jenis_kegiatan, id_divisi, tanggal, waktu_mulai, waktu_selesai, lokasi, deskripsi, status_kegiatan)
-                    VALUES (:kode, :nama, 'Program Kerja', NULL, :tgl, '08:00:00', '17:00:00', :lok, '', :st)
+                    VALUES (:kode, :nama, :jenis_keg, NULL, :tgl, '08:00:00', '17:00:00', :lok, '', :st)
                 ");
                 $stmtKeg->execute([
-                    ':kode' => 'KEG-' . $kodeProgja,
-                    ':nama' => $namaProgja,
-                    ':tgl'  => $tanggalMulai,
-                    ':lok'  => $lokasi,
-                    ':st'   => $stKeg
+                    ':kode'      => 'KEG-' . $kodeProgja,
+                    ':nama'      => $namaProgja,
+                    ':jenis_keg' => $pm['jenis_keg'],
+                    ':tgl'       => $tanggalMulai,
+                    ':lok'       => $lokasi,
+                    ':st'        => $stKeg
                 ]);
                 $idKegiatan = (int)$pdo->lastInsertId();
             }
@@ -395,7 +398,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $pdo->commit();
-            set_flash('success', "Program kerja '{$namaProgja}' berhasil diperbarui.");
+            set_flash('success', $pm['label'] . " '{$namaProgja}' berhasil diperbarui.");
             header('Location: detail.php?id=' . $idProgja);
             exit;
         } catch (Exception $e) {
@@ -410,8 +413,8 @@ include dirname(__DIR__, 2) . '/includes/header.php';
 
 <div class="page-header-bar">
     <div>
-        <h2>Edit Program Kerja</h2>
-        <p>Perbarui informasi rencana atau pelaksanaan program kerja kepengurusan Angkatan 2024.</p>
+        <h2>Edit <?= e($pm['label']) ?></h2>
+        <p>Perbarui informasi rencana atau pelaksanaan <?= e($pm['label_lower']) ?> UKM Olahraga.</p>
     </div>
     <div class="action-btns">
         <a href="detail.php?id=<?= $idProgja ?>" class="btn btn-outline">&larr; Kembali ke Detail</a>
@@ -430,7 +433,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
 
 <div class="card">
     <div class="card-header">
-        <h3 class="card-title">Edit Program Kerja: <?= e($progja['nama_progja']) ?></h3>
+        <h3 class="card-title">Edit <?= e($pm['label']) ?>: <?= e($progja['nama_progja']) ?></h3>
     </div>
     <div class="card-body">
         <form method="POST" action="edit.php?id=<?= $idProgja ?>">
@@ -438,12 +441,12 @@ include dirname(__DIR__, 2) . '/includes/header.php';
 
             <div class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:18px;">
                 <div class="form-group">
-                    <label for="kode_progja">Kode Program Kerja <span style="color:#e11d48;">*</span></label>
+                    <label for="kode_progja">Kode <?= e($pm['label']) ?> <span style="color:#e11d48;">*</span></label>
                     <input type="text" id="kode_progja" name="kode_progja" class="form-control" value="<?= e($kodeProgja) ?>" required>
                 </div>
 
                 <div class="form-group">
-                    <label for="nama_progja">Nama Program Kerja <span style="color:#e11d48;">*</span></label>
+                    <label for="nama_progja">Nama <?= e($pm['label']) ?> <span style="color:#e11d48;">*</span></label>
                     <input type="text" id="nama_progja" name="nama_progja" class="form-control" value="<?= e($namaProgja) ?>" required>
                 </div>
 
@@ -885,7 +888,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                 </div>
 
                 <div class="form-group" style="grid-column: 1 / -1;">
-                    <label for="status">Status Program Kerja <span style="color:#e11d48;">*</span></label>
+                    <label for="status">Status <?= e($pm['label']) ?> <span style="color:#e11d48;">*</span></label>
                     <select id="status" name="status" class="form-control" style="max-width:320px;">
                         <option value="Belum Terlaksana" <?= $statusProgja === 'Belum Terlaksana' ? 'selected' : '' ?>>Belum Terlaksana</option>
                         <option value="Sedang Terlaksana" <?= $statusProgja === 'Sedang Terlaksana' ? 'selected' : '' ?>>Sedang Terlaksana (Buka Absensi)</option>

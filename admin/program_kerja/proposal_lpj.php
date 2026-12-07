@@ -91,6 +91,9 @@ $totalAbsen = count($absensiList);
 $idPeriode = (int)($progja['id_periode'] ?? 1);
 $pengesahan = ambilPengurusPengesahan($pdo, $idPeriode);
 $isDoc = (($_GET['format'] ?? '') === 'doc');
+$isAgendaDoc = (($progja['kategori'] ?? 'Program Kerja') === 'Agenda');
+$docLabel = $isAgendaDoc ? 'Agenda' : 'Program Kerja';
+$docLabelUpper = strtoupper($docLabel);
 
 // Ambil Susunan Kepanitiaan Program Kerja ini
 $panitiaList = [];
@@ -147,7 +150,7 @@ $logoSrc = $isDoc
     ? imageToDataUri($logoAbs)
     : (file_exists($logoAbs) ? BASE_URL . '/assets/img/logo-ukm-olahraga.png' : null);
 
-$fileName = 'LPJ_Progja_' . slugFilename($progja['kode_progja'] . '_' . $progja['nama_progja']) . '.doc';
+$fileName = ($isAgendaDoc ? 'LPJ_Agenda_' : 'LPJ_Progja_') . slugFilename($progja['kode_progja'] . '_' . $progja['nama_progja']) . '.doc';
 if ($isDoc) {
     header('Content-Type: application/msword; charset=UTF-8');
     header('Content-Disposition: attachment; filename="' . $fileName . '"');
@@ -166,7 +169,7 @@ if ($isDoc) {
 <body>
     <?php if (!$isDoc): ?>
     <div class="doc-toolbar no-print">
-        <div class="doc-toolbar-title">Proposal LPJ Program Kerja: <?= e($progja['kode_progja']) ?> — <?= e($progja['nama_progja']) ?></div>
+        <div class="doc-toolbar-title">Proposal LPJ <?= $docLabel ?>: <?= e($progja['kode_progja']) ?> — <?= e($progja['nama_progja']) ?></div>
         <div class="doc-toolbar-actions">
             <button type="button" onclick="window.print()" class="doc-btn doc-btn-primary">🖨️ Cetak / Simpan PDF</button>
             <a href="proposal_lpj.php?id=<?= $idProgja ?>&format=doc" class="doc-btn doc-btn-success">📄 Unduh Word (.doc)</a>
@@ -179,7 +182,7 @@ if ($isDoc) {
         <?= renderKopSuratDoc($logoSrc) ?>
 
         <div class="doc-heading">
-            <h1>LAPORAN PERTANGGUNGJAWABAN (LPJ) PROGRAM KERJA</h1>
+            <h1>LAPORAN PERTANGGUNGJAWABAN (LPJ) <?= $docLabelUpper ?></h1>
             <p><?= e(strtoupper((string)$progja['nama_progja'])) ?></p>
             <?php if (!empty($progja['tema'])): ?>
                 <div style="font-size:11pt;font-style:italic;color:#1e3a8a;margin-top:4px;">
@@ -192,10 +195,10 @@ if ($isDoc) {
             </div>
         </div>
 
-        <div class="doc-bab">BAB I. IDENTITAS &amp; REALISASI PROGRAM KERJA</div>
+        <div class="doc-bab">BAB I. IDENTITAS &amp; REALISASI <?= $docLabelUpper ?></div>
         <table class="doc-meta-table">
             <tr>
-                <td>Kode Program Kerja</td>
+                <td>Kode <?= $docLabel ?></td>
                 <td>:</td>
                 <td><strong><?= e($progja['kode_progja']) ?></strong></td>
             </tr>
@@ -522,7 +525,7 @@ if ($isDoc) {
         <table class="ttd-table">
             <tr>
                 <td>
-                    <div>Penanggung Jawab Program Kerja,</div>
+                    <div>Penanggung Jawab <?= $docLabel ?>,</div>
                     <div class="ttd-space"></div>
                     <div class="ttd-nama"><?= e($progja['penanggung_jawab']) ?></div>
                 </td>

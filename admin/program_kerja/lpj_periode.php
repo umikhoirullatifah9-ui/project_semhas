@@ -50,7 +50,7 @@ $stProkers = $pdo->prepare("
            (SELECT COUNT(*) FROM progja_dokumentasi_lpj fl WHERE fl.id_progja = p.id_progja AND TRIM(COALESCE(fl.keterangan_foto, '')) != '') AS jml_foto_lpj
     FROM program_kerja p
     LEFT JOIN divisi d ON p.id_divisi = d.id_divisi
-    WHERE p.id_periode = :id_periode
+    WHERE p.id_periode = :id_periode AND p.kategori = 'Program Kerja'
     ORDER BY p.tanggal_mulai ASC, p.id_progja ASC
 ");
 $stProkers->execute([':id_periode' => $idPeriode]);
@@ -72,7 +72,7 @@ $stAllFoto = $pdo->prepare("
     SELECT f.*, p.kode_progja, p.nama_progja
     FROM progja_dokumentasi_lpj f
     JOIN program_kerja p ON f.id_progja = p.id_progja
-    WHERE p.id_periode = :id_periode AND TRIM(COALESCE(f.keterangan_foto, '')) != ''
+    WHERE p.id_periode = :id_periode AND p.kategori = 'Program Kerja' AND TRIM(COALESCE(f.keterangan_foto, '')) != ''
     ORDER BY p.tanggal_mulai ASC, f.id_foto_lpj ASC
 ");
 $stAllFoto->execute([':id_periode' => $idPeriode]);

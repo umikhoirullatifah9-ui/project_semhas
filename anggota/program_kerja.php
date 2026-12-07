@@ -7,9 +7,11 @@
 
 require_once dirname(__DIR__) . '/auth/auth_check.php';
 require_anggota();
+require_once dirname(__DIR__) . '/includes/progja_mode_helper.php';
 
-$pageTitle  = 'Program Kerja Angkatan 2024';
-$activeMenu = 'progja';
+$pm = resolve_progja_mode($PROKER_MODE ?? null);
+$pageTitle  = $pm['is_agenda'] ? 'Agenda UKM Olahraga' : 'Program Kerja Angkatan 2024';
+$activeMenu = $pm['active_menu'];
 
 $idAnggota = (int)($_SESSION['id_anggota'] ?? 0);
 
@@ -22,8 +24,8 @@ $idPeriode = (int)($periodeAktif['id_periode'] ?? 1);
 $statusFilter = trim($_GET['status'] ?? '');
 $keyword      = trim($_GET['q'] ?? '');
 
-$where = ["p.id_periode = :id_periode"];
-$params = [':id_periode' => $idPeriode];
+$where = ["p.id_periode = :id_periode", "p.kategori = :kategori"];
+$params = [':id_periode' => $idPeriode, ':kategori' => $pm['kategori']];
 
 if ($statusFilter !== '') {
     $where[] = "p.status = :status";
@@ -125,9 +127,9 @@ $stmtStat = $pdo->prepare("
     FROM program_kerja p
     LEFT JOIN absensi ab ON ab.id_anggota = :id_agt
         AND (ab.id_progja = p.id_progja OR (p.id_kegiatan IS NOT NULL AND ab.id_kegiatan = p.id_kegiatan))
-    WHERE p.id_periode = :id_per AND p.status IN ('Sedang Terlaksana', 'Terlaksana')
+    WHERE p.id_periode = :id_per AND p.kategori = :kategori AND p.status IN ('Sedang Terlaksana', 'Terlaksana')
 ");
-$stmtStat->execute([':id_agt' => $idAnggota, ':id_per' => $idPeriode]);
+$stmtStat->execute([':id_agt' => $idAnggota, ':id_per' => $idPeriode, ':kategori' => $pm['kategori']]);
 $myStats = $stmtStat->fetch() ?: ['total_proker_evaluasi' => 0, 'my_hadir' => 0, 'my_izin' => 0, 'my_sakit' => 0, 'my_alpa' => 0];
 
 $totalEvaluasi = (int)$myStats['total_proker_evaluasi'];
@@ -162,8 +164,8 @@ include dirname(__DIR__) . '/includes/header.php';
                 <img src="<?= BASE_URL ?>/assets/img/logo-ukm-olahraga.png" alt="Logo UKM" style="width:40px;height:40px;object-fit:contain;">
             </div>
             <div>
-                <div style="font-size:11.5px;text-transform:uppercase;letter-spacing:0.9px;color:#93c5fd;font-weight:700;">Kepengurusan UKM Olahraga Polinela</div>
-                <h2 style="color:#ffffff;margin:2px 0 6px;font-size:21px;"><?= e($periodeAktif['nama_periode'] ?? 'Program Kerja Angkatan 2024') ?></h2>
+                <div style="font-size:11.5px;text-transform:uppercase;letter-spacing:0.9px;color:#93c5fd;font-weight:700;"><?= $pm['is_agenda'] ? 'Agenda Non-Proker (Sparing, Undangan &amp; Event)' : 'Kepengurusan UKM Olahraga Polinela' ?></div>
+                <h2 style="color:#ffffff;margin:2px 0 6px;font-size:21px;"><?= $pm['is_agenda'] ? 'Agenda Kegiatan UKM Olahraga' : e($periodeAktif['nama_periode'] ?? 'Program Kerja Angkatan 2024') ?></h2>
                 <div style="font-size:13px;color:#cbd5e1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                     <span>Periode Angkatan: <strong>2024 (2026/2027)</strong></span>
                     <span style="color:rgba(255,255,255,0.35);">&bull;</span>
@@ -182,9 +184,9 @@ include dirname(__DIR__) . '/includes/header.php';
 <div class="stats-grid">
     <div class="stat-card">
         <div class="stat-info">
-            <span class="stat-label">Total Proker Angkatan 2024</span>
+            <span class="stat-label">Total <?= e($pm['label']) ?></span>
             <span class="stat-value"><?= count($prokerList) ?></span>
-            <span class="stat-desc"><?= $totalEvaluasi ?> kegiatan telah/sedang berjalan</span>
+            <span class="stat-desc"><?= $totalEvaluasi ?> <?= e($pm['label_lower']) ?> telah/sedang berjalan</span>
         </div>
         <div class="stat-icon stat-icon-navy">
             <i class="fa-solid fa-clipboard-list"></i>
@@ -195,7 +197,7 @@ include dirname(__DIR__) . '/includes/header.php';
         <div class="stat-info">
             <span class="stat-label">Kehadiran Saya (Hadir)</span>
             <span class="stat-value" style="color:#34d399;"><?= $myHadir ?></span>
-            <span class="stat-desc"><?= $myPersen ?>% dari seluruh proker berjalan</span>
+            <span class="stat-desc"><?= $myPersen ?>% dari <?= e($pm['label_lower']) ?> berjalan</span>
         </div>
         <div class="stat-icon stat-icon-emerald">
             <i class="fa-solid fa-user-check"></i>
@@ -227,13 +229,13 @@ include dirname(__DIR__) . '/includes/header.php';
     </div>
 </div>
 
-<!-- Filter Program Kerja -->
+<!-- Filter Program Kerja / Agenda -->
 <div class="card">
     <div class="card-body" style="padding:0;">
-        <form method="GET" action="program_kerja.php" class="filter-bar" style="margin-bottom:0;">
+        <form method="GET" action="<?= $pm['is_agenda'] ? 'agenda.php' : 'program_kerja.php' ?>" class="filter-bar" style="margin-bottom:0;">
             <div class="filter-group" style="flex:2;">
-                <label for="q">Cari Program Kerja</label>
-                <input type="text" id="q" name="q" class="form-control" placeholder="Nama proker, lokasi, PJ, atau sumber dana..." value="<?= e($keyword) ?>">
+                <label for="q">Cari <?= e($pm['label']) ?></label>
+                <input type="text" id="q" name="q" class="form-control" placeholder="Nama <?= e($pm['label_lower']) ?>, lokasi, PJ, atau sumber dana..." value="<?= e($keyword) ?>">
             </div>
 
             <div class="filter-group">
@@ -251,17 +253,17 @@ include dirname(__DIR__) . '/includes/header.php';
                     <i class="fa-solid fa-filter"></i>
                     <span>Terapkan</span>
                 </button>
-                <a href="program_kerja.php" class="btn btn-outline">Reset</a>
+                <a href="<?= $pm['is_agenda'] ? 'agenda.php' : 'program_kerja.php' ?>" class="btn btn-outline">Reset</a>
             </div>
         </form>
     </div>
 </div>
 
-<!-- Daftar Program Kerja -->
+<!-- Daftar Program Kerja / Agenda -->
 <div class="card" style="padding:0;">
     <div class="card-header" style="padding:20px 24px;margin-bottom:0;">
         <div>
-            <h3 class="card-title">Daftar Agenda Program Kerja Angkatan 2024</h3>
+            <h3 class="card-title">Daftar <?= e($pm['label']) ?> UKM Olahraga</h3>
             <p class="card-subtitle">Jadwal resmi, penanggung jawab, target pelaksanaan, dan status kehadiran Anda.</p>
         </div>
     </div>
@@ -271,11 +273,11 @@ include dirname(__DIR__) . '/includes/header.php';
             <thead>
                 <tr>
                     <th style="width:48px;text-align:center;">No</th>
-                    <th>Program Kerja &amp; Target</th>
+                    <th><?= e($pm['label']) ?> &amp; Target</th>
                     <th>Sasaran Peserta, PJ &amp; Dana</th>
                     <th>Jadwal Pelaksanaan</th>
                     <th>Lokasi</th>
-                    <th>Status Proker</th>
+                    <th>Status <?= e($pm['label']) ?></th>
                     <th>Status Kehadiran Saya</th>
                 </tr>
             </thead>
@@ -283,7 +285,7 @@ include dirname(__DIR__) . '/includes/header.php';
                 <?php if (empty($prokerList)): ?>
                     <tr>
                         <td colspan="7" style="text-align:center;padding:36px;color:#94a3b8;">
-                            Tidak ada program kerja yang ditemukan.
+                            Tidak ada <?= e($pm['label_lower']) ?> yang ditemukan.
                         </td>
                     </tr>
                 <?php else: ?>

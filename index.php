@@ -33,15 +33,6 @@ try {
         LIMIT 4
     ")->fetchAll();
 
-    // Ambil kegiatan / agenda mendatang (maksimal 4)
-    $kegiatanMendatang = $pdo->query("
-        SELECT k.*, d.nama_divisi
-        FROM kegiatan k
-        LEFT JOIN divisi d ON k.id_divisi = d.id_divisi
-        ORDER BY k.tanggal DESC
-        LIMIT 4
-    ")->fetchAll();
-
     // Ambil data struktur kepengurusan untuk portal beranda
     $baganData               = ambilDataBaganStruktur($pdo, (int)($_GET['periode_struktur'] ?? 0));
     $strukturPeriodeList     = $baganData['periodeList'];
@@ -1100,7 +1091,6 @@ $cssUrl    = (defined('BASE_URL') && BASE_URL !== '') ? BASE_URL . '/assets/css/
                 <a href="#beranda">Beranda</a>
                 <a href="#struktur">Struktur Organisasi</a>
                 <a href="#divisi">Divisi Olahraga</a>
-                <a href="#proker">Program Kerja</a>
                 <a href="#prestasi">Prestasi</a>
                 <?php if (!empty($_SESSION['user_id'])): ?>
                     <?php $dashUrl = ($_SESSION['role'] === 'admin') ? BASE_URL . '/admin/dashboard.php' : BASE_URL . '/anggota/dashboard.php'; ?>
@@ -1444,84 +1434,45 @@ $cssUrl    = (defined('BASE_URL') && BASE_URL !== '') ? BASE_URL . '/assets/css/
         </div>
     </section>
 
-    <!-- Agenda Kegiatan & Prestasi dengan Foto Dokumentasi -->
-    <section class="landing-section" id="proker">
+    <!-- Prestasi Kejuaraan & Dokumentasi -->
+    <section class="landing-section" id="prestasi">
         <div class="landing-container">
-            <div class="landing-split-2">
-                <!-- Kolom Kiri: Agenda & Program Kerja -->
-                <div>
-                    <div class="section-heading-left">
-                        <span class="section-badge">AGENDA &amp; PROGRAM KERJA</span>
-                        <h2>Kegiatan &amp; Latihan Terbaru</h2>
-                        <p>Aktivitas kepengurusan, latihan gabungan, dan turnamen mendatang.</p>
-                    </div>
-                    <div>
-                        <?php if (empty($kegiatanMendatang)): ?>
-                            <div class="empty-state" style="padding:32px 20px;text-align:center;color:#64748b;">
-                                <div style="font-size:32px;margin-bottom:8px;">📅</div>
-                                <div style="font-weight:700;color:#0f172a;margin-bottom:4px;">Belum Ada Agenda Terdekat</div>
-                                <div style="font-size:13px;">Agenda kegiatan baru akan segera diumumkan oleh pengurus.</div>
-                            </div>
-                        <?php else: ?>
-                            <?php foreach ($kegiatanMendatang as $keg): ?>
-                                <div class="agenda-card">
-                                    <div class="agenda-date-box">
-                                        <span class="day"><?= date('d', strtotime($keg['tanggal'])) ?></span>
-                                        <span class="month"><?= date('M Y', strtotime($keg['tanggal'])) ?></span>
-                                    </div>
-                                    <div class="agenda-info" style="flex-grow:1;">
-                                        <div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
-                                            <span class="badge badge-primary"><?= e($keg['jenis_kegiatan']) ?></span>
-                                            <span class="badge badge-secondary"><?= e($keg['nama_divisi'] ?? 'Semua Divisi') ?></span>
-                                        </div>
-                                        <h4><?= e($keg['nama_kegiatan']) ?></h4>
-                                        <p>📍 <?= e($keg['lokasi']) ?> &bull; ⏰ <?= substr($keg['waktu_mulai'], 0, 5) ?> - <?= substr($keg['waktu_selesai'], 0, 5) ?> WIB</p>
-                                    </div>
-                                </div>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
-                    </div>
-                </div>
-
-                <!-- Kolom Kanan: Prestasi Kejuaraan & Dokumentasi -->
-                <div id="prestasi">
-                    <div class="section-heading-left">
-                        <span class="section-badge">HALL OF FAME</span>
-                        <h2>Pencapaian &amp; Dokumentasi Prestasi</h2>
-                        <p>Catatan medali dan torehan prestasi atlet mahasiswa UKM Olahraga.</p>
-                    </div>
-                    <div>
-                        <?php if (empty($prestasiTerbaru)): ?>
-                            <div class="empty-state" style="padding:32px 20px;text-align:center;color:#64748b;">
-                                <div style="font-size:32px;margin-bottom:8px;">🏆</div>
-                                <div style="font-weight:700;color:#0f172a;margin-bottom:4px;">Belum Ada Data Prestasi</div>
-                                <div style="font-size:13px;">Arsip prestasi kejuaraan akan ditampilkan di sini.</div>
-                            </div>
-                        <?php else: ?>
-                            <?php foreach ($prestasiTerbaru as $pres): ?>
-                                <div class="prestasi-item-card">
-                                    <?php if (!empty($pres['foto_dokumentasi']) && file_exists(__DIR__ . '/uploads/prestasi/' . $pres['foto_dokumentasi'])): ?>
-                                        <img src="<?= BASE_URL ?>/uploads/prestasi/<?= e($pres['foto_dokumentasi']) ?>" alt="Dokumentasi Prestasi" class="prestasi-thumb">
-                                    <?php else: ?>
-                                        <div class="prestasi-trophy-placeholder">🏆</div>
-                                    <?php endif; ?>
-                                    <div class="prestasi-info">
-                                        <div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
-                                            <span class="badge badge-success"><?= e($pres['peringkat']) ?></span>
-                                            <span class="badge badge-info">Tingkat <?= e($pres['tingkat_kompetisi']) ?></span>
-                                            <?php if (!empty($pres['nama_divisi'])): ?>
-                                                <span class="badge badge-secondary"><?= e($pres['nama_divisi']) ?></span>
-                                            <?php endif; ?>
-                                        </div>
-                                        <h4><?= e($pres['nama_prestasi']) ?></h4>
-                                        <p><strong><?= e($pres['nama_peraih']) ?></strong> &bull; <?= e($pres['nama_kompetisi']) ?> (<?= format_tanggal($pres['tanggal_prestasi']) ?>)</p>
-                                    </div>
-                                </div>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
-                    </div>
-                </div>
+            <div class="section-heading">
+                <span class="section-badge">HALL OF FAME</span>
+                <h2>Pencapaian &amp; Dokumentasi Prestasi</h2>
+                <p>Catatan medali dan torehan prestasi atlet mahasiswa UKM Olahraga Politeknik Negeri Lampung.</p>
             </div>
+
+            <?php if (empty($prestasiTerbaru)): ?>
+                <div class="empty-state" style="padding:36px 20px;text-align:center;color:#64748b;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;">
+                    <div style="font-size:32px;margin-bottom:8px;">🏆</div>
+                    <div style="font-weight:700;color:#0f172a;margin-bottom:4px;">Belum Ada Data Prestasi</div>
+                    <div style="font-size:13px;">Arsip prestasi kejuaraan akan ditampilkan di sini.</div>
+                </div>
+            <?php else: ?>
+                <div class="landing-split-2" style="gap:20px;">
+                    <?php foreach ($prestasiTerbaru as $pres): ?>
+                        <div class="prestasi-item-card" style="margin-bottom:0;">
+                            <?php if (!empty($pres['foto_dokumentasi']) && file_exists(__DIR__ . '/uploads/prestasi/' . $pres['foto_dokumentasi'])): ?>
+                                <img src="<?= BASE_URL ?>/uploads/prestasi/<?= e($pres['foto_dokumentasi']) ?>" alt="Dokumentasi Prestasi" class="prestasi-thumb">
+                            <?php else: ?>
+                                <div class="prestasi-trophy-placeholder">🏆</div>
+                            <?php endif; ?>
+                            <div class="prestasi-info">
+                                <div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
+                                    <span class="badge badge-success"><?= e($pres['peringkat']) ?></span>
+                                    <span class="badge badge-info">Tingkat <?= e($pres['tingkat_kompetisi']) ?></span>
+                                    <?php if (!empty($pres['nama_divisi'])): ?>
+                                        <span class="badge badge-secondary"><?= e($pres['nama_divisi']) ?></span>
+                                    <?php endif; ?>
+                                </div>
+                                <h4><?= e($pres['nama_prestasi']) ?></h4>
+                                <p><strong><?= e($pres['nama_peraih']) ?></strong> &bull; <?= e($pres['nama_kompetisi']) ?> (<?= format_tanggal($pres['tanggal_prestasi']) ?>)</p>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
         </div>
     </section>
 

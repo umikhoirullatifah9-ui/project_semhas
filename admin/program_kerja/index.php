@@ -6,9 +6,13 @@
 
 require_once dirname(__DIR__, 2) . '/auth/auth_check.php';
 require_admin();
+require_once dirname(__DIR__, 2) . '/includes/progja_mode_helper.php';
 
-$pageTitle  = 'Program Kerja Kepengurusan Angkatan 2024';
-$activeMenu = 'progja';
+$pm = resolve_progja_mode($PROKER_MODE ?? null);
+$pageTitle  = $pm['is_agenda']
+    ? 'Agenda UKM Olahraga (Sparing & Kegiatan Eksternal)'
+    : 'Program Kerja Kepengurusan Angkatan 2024';
+$activeMenu = $pm['active_menu'];
 
 // Ambil Data Periode Kepengurusan Aktif
 $stmtPeriode = $pdo->query("SELECT * FROM periode_kepengurusan ORDER BY (status = 'Aktif') DESC, id_periode DESC LIMIT 1");
@@ -34,14 +38,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
 
     $allowedStatus = ['Belum Terlaksana', 'Sedang Terlaksana', 'Terlaksana'];
     if ($idProgja > 0 && in_array($statusNew, $allowedStatus, true)) {
-        // Ambil data proker
-        $stmtP = $pdo->prepare("SELECT * FROM program_kerja WHERE id_progja = :id");
-        $stmtP->execute([':id' => $idProgja]);
+        // Ambil data proker/agenda sesuai kategori
+        $stmtP = $pdo->prepare("SELECT * FROM program_kerja WHERE id_progja = :id AND kategori = :kat");
+        $stmtP->execute([':id' => $idProgja, ':kat' => $pm['kategori']]);
         $currProgja = $stmtP->fetch();
 
         if ($currProgja) {
-            $stmtUp = $pdo->prepare("UPDATE program_kerja SET status = :st WHERE id_progja = :id");
-            $stmtUp->execute([':st' => $statusNew, ':id' => $idProgja]);
+            $stmtUp = $pdo->prepare("UPDATE program_kerja SET status = :st WHERE id_progja = :id AND kategori = :kat");
+            $stmtUp->execute([':st' => $statusNew, ':id' => $idProgja, ':kat' => $pm['kategori']]);
 
             // Sinkronisasi dengan tabel kegiatan jika terhubung
             $idKegiatan = (int)($currProgja['id_kegiatan'] ?? 0);
@@ -56,7 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
                 $stmtKeg->execute([':st' => $stKeg, ':id' => $idKegiatan]);
             }
 
-            set_flash('success', "Status program kerja '{$currProgja['nama_progja']}' berhasil diubah menjadi: {$statusNew}.");
+            set_flash('success', "Status {$pm['label_lower']} '{$currProgja['nama_progja']}' berhasil diubah menjadi: {$statusNew}.");
         }
     }
     header('Location: index.php');
@@ -68,8 +72,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delet
     verify_csrf();
     $idHapus = (int)($_POST['id_progja'] ?? 0);
     if ($idHapus > 0) {
-        $stmtInfo = $pdo->prepare("SELECT id_progja, kode_progja, id_kegiatan FROM program_kerja WHERE id_progja = :id LIMIT 1");
-        $stmtInfo->execute([':id' => $idHapus]);
+        $stmtInfo = $pdo->prepare("SELECT id_progja, kode_progja, id_kegiatan FROM program_kerja WHERE id_progja = :id AND kategori = :kat LIMIT 1");
+        $stmtInfo->execute([':id' => $idHapus, ':kat' => $pm['kategori']]);
         $rowInfo = $stmtInfo->fetch();
 
         if ($rowInfo) {
@@ -123,8 +127,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delet
                     $stKegDel = $pdo->prepare("DELETE FROM kegiatan WHERE id_kegiatan = :kid");
                     $stKegDel->execute([':kid' => $idKeg]);
                 } elseif ($kodeProgja !== '') {
-                    $stKegDel = $pdo->prepare("DELETE FROM kegiatan WHERE kode_kegiatan = :kode_keg AND jenis_kegiatan = 'Program Kerja'");
-                    $stKegDel->execute([':kode_keg' => 'KEG-' . $kodeProgja]);
+                    $stKegDel = $pdo->prepare("DELETE FROM kegiatan WHERE kode_kegiatan = :kode_keg AND jenis_kegiatan = :jns");
+                    $stKegDel->execute([':kode_keg' => 'KEG-' . $kodeProgja, ':jns' => $pm['jenis_keg']]);
                 }
 
                 $pdo->commit();
@@ -148,7 +152,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delet
             }
         }
 
-        set_flash('success', 'Data program kerja dan kegiatan terkait berhasil dihapus.');
+        set_flash('success', 'Data ' . $pm['label_lower'] . ' dan kegiatan terkait berhasil dihapus.');
     }
     header('Location: index.php');
     exit;
@@ -158,8 +162,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delet
 $keyword      = trim($_GET['q'] ?? '');
 $statusFilter = trim($_GET['status'] ?? '');
 
-$where = ["p.id_periode = :id_periode"];
-$params = [':id_periode' => (int)$periodeAktif['id_periode']];
+$where = ["p.id_periode = :id_periode", "p.kategori = :kategori"];
+$params = [':id_periode' => (int)$periodeAktif['id_periode'], ':kategori' => $pm['kategori']];
 
 if ($keyword !== '') {
     $where[] = "(p.nama_progja LIKE :kw1 OR p.kode_progja LIKE :kw2 OR p.penanggung_jawab LIKE :kw3 OR p.lokasi LIKE :kw4 OR COALESCE(p.sumber_dana, '') LIKE :kw5 OR COALESCE(p.sasaran_peserta, '') LIKE :kw6 OR COALESCE(p.tema, '') LIKE :kw7)";
@@ -193,7 +197,7 @@ $stmtList = $pdo->prepare("
 $stmtList->execute($params);
 $progjaList = $stmtList->fetchAll();
 
-// Statistik Program Kerja Angkatan 2024
+// Statistik Program Kerja / Agenda
 $statStmt = $pdo->prepare("
     SELECT
         COUNT(*) AS total_proker,
@@ -201,9 +205,9 @@ $statStmt = $pdo->prepare("
         SUM(CASE WHEN status = 'Sedang Terlaksana' THEN 1 ELSE 0 END) AS sedang_terlaksana,
         SUM(CASE WHEN status = 'Terlaksana' THEN 1 ELSE 0 END) AS sudah_terlaksana
     FROM program_kerja
-    WHERE id_periode = :id_periode
+    WHERE id_periode = :id_periode AND kategori = :kategori
 ");
-$statStmt->execute([':id_periode' => (int)$periodeAktif['id_periode']]);
+$statStmt->execute([':id_periode' => (int)$periodeAktif['id_periode'], ':kategori' => $pm['kategori']]);
 $stats = $statStmt->fetch() ?: ['total_proker' => 0, 'belum_terlaksana' => 0, 'sedang_terlaksana' => 0, 'sudah_terlaksana' => 0];
 
 include dirname(__DIR__, 2) . '/includes/header.php';
@@ -727,8 +731,8 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                 <img src="<?= BASE_URL ?>/assets/img/logo-ukm-olahraga.png" alt="Logo UKM">
             </div>
             <div>
-                <div class="proker-banner-subtitle">Sistem Informasi Manajemen Kepengurusan</div>
-                <h2 class="proker-banner-title"><?= e($periodeAktif['nama_periode']) ?></h2>
+                <div class="proker-banner-subtitle"><?= $pm['is_agenda'] ? 'Agenda Non-Proker (Sparing Antar Kampus, Undangan &amp; Event)' : 'Sistem Informasi Manajemen Kepengurusan' ?></div>
+                <h2 class="proker-banner-title"><?= $pm['is_agenda'] ? 'Agenda Kegiatan UKM Olahraga' : e($periodeAktif['nama_periode']) ?></h2>
                 <div class="proker-banner-meta">
                     <span>Organisasi: <strong>UKM Olahraga Polinela</strong></span>
                     <span class="proker-banner-dot">&bull;</span>
@@ -745,12 +749,14 @@ include dirname(__DIR__, 2) . '/includes/header.php';
         <div class="action-btns" style="display:flex;gap:10px;flex-wrap:wrap;">
             <a href="tambah.php" class="btn btn-primary">
                 <i class="fa-solid fa-plus"></i>
-                <span>Tambah Program Kerja</span>
+                <span>Tambah <?= e($pm['label']) ?></span>
             </a>
-            <a href="lpj_periode.php?id_periode=<?= (int)$periodeAktif['id_periode'] ?>" class="btn btn-success">
-                <i class="fa-solid fa-file-contract"></i>
-                <span>LPJ Akhir Periode</span>
-            </a>
+            <?php if (!$pm['is_agenda']): ?>
+                <a href="lpj_periode.php?id_periode=<?= (int)$periodeAktif['id_periode'] ?>" class="btn btn-success">
+                    <i class="fa-solid fa-file-contract"></i>
+                    <span>LPJ Akhir Periode</span>
+                </a>
+            <?php endif; ?>
             <a href="rekap_keseluruhan.php" class="btn btn-outline" style="background:rgba(255,255,255,0.08);color:#ffffff;border-color:rgba(255,255,255,0.22);">
                 <i class="fa-solid fa-chart-pie"></i>
                 <span>Rekap &amp; Kontribusi Anggota</span>
@@ -763,9 +769,9 @@ include dirname(__DIR__, 2) . '/includes/header.php';
 <div class="stats-grid">
     <div class="stat-card">
         <div class="stat-info">
-            <span class="stat-label">Jumlah Seluruh Proker</span>
+            <span class="stat-label">Jumlah Seluruh <?= e($pm['label']) ?></span>
             <span class="stat-value"><?= (int)$stats['total_proker'] ?></span>
-            <span class="stat-desc">Periode Angkatan <?= e($periodeAktif['angkatan']) ?></span>
+            <span class="stat-desc"><?= $pm['is_agenda'] ? 'Sparing, undangan &amp; event' : 'Periode Angkatan ' . e($periodeAktif['angkatan']) ?></span>
         </div>
         <div class="stat-icon stat-icon-navy">
             <i class="fa-solid fa-calendar-days"></i>
@@ -811,8 +817,8 @@ include dirname(__DIR__, 2) . '/includes/header.php';
     <div class="card-body" style="padding:0;">
         <form method="GET" action="" class="filter-bar" style="margin-bottom:0;">
             <div class="filter-group" style="flex:2;">
-                <label for="q">Cari Program Kerja / PJ / Lokasi / Sumber Dana</label>
-                <input type="text" id="q" name="q" class="form-control" placeholder="Ketik nama proker, PJ, sasaran, atau sumber dana..." value="<?= e($keyword) ?>">
+                <label for="q">Cari <?= e($pm['label']) ?> / PJ / Lokasi / Sumber Dana</label>
+                <input type="text" id="q" name="q" class="form-control" placeholder="Ketik nama <?= e($pm['label_lower']) ?>, PJ, sasaran, atau sumber dana..." value="<?= e($keyword) ?>">
             </div>
 
             <div class="filter-group">
@@ -840,11 +846,11 @@ include dirname(__DIR__, 2) . '/includes/header.php';
 <div class="card proker-table-card">
     <div class="card-header">
         <div>
-            <h3 class="card-title">Daftar Program Kerja Kepengurusan Angkatan 2024</h3>
-            <p class="card-subtitle">Menampilkan seluruh program kerja organisasi yang direncanakan dan dilaksanakan pada periode ini.</p>
+            <h3 class="card-title">Daftar <?= e($pm['label']) ?> <?= $pm['is_agenda'] ? 'UKM Olahraga' : 'Kepengurusan Angkatan 2024' ?></h3>
+            <p class="card-subtitle"><?= $pm['is_agenda'] ? 'Menampilkan agenda kegiatan di luar program kerja (seperti sparing antar kampus, laga persahabatan, atau undangan eksternal).' : 'Menampilkan seluruh program kerja organisasi yang direncanakan dan dilaksanakan pada periode ini.' ?></p>
         </div>
         <div style="font-size:12.5px;color:#94a3b8;">
-            Total: <strong style="color:#ffffff;"><?= count($progjaList) ?></strong> program kerja
+            Total: <strong style="color:#ffffff;"><?= count($progjaList) ?></strong> <?= e($pm['label_lower']) ?>
         </div>
     </div>
 
@@ -852,7 +858,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
         <table class="proker-table">
             <thead>
                 <tr>
-                    <th style="min-width:240px;max-width:310px;">Nama Program Kerja</th>
+                    <th style="min-width:240px;max-width:310px;">Nama <?= e($pm['label']) ?></th>
                     <th style="min-width:170px;">Sasaran &amp; Sumber Dana</th>
                     <th style="min-width:135px;">Tanggal Pelaksanaan</th>
                     <th style="min-width:145px;">Lokasi</th>
@@ -865,7 +871,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                 <?php if (empty($progjaList)): ?>
                     <tr>
                         <td colspan="7" style="text-align:center;padding:42px 20px;color:#94a3b8;">
-                            Belum ada program kerja yang ditemukan untuk kriteria filter ini.
+                            Belum ada <?= e($pm['label_lower']) ?> yang ditemukan untuk kriteria filter ini.
                         </td>
                     </tr>
                 <?php else: ?>
@@ -963,7 +969,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                                         <span>Belum Dibuka</span>
                                     </span>
                                 <?php elseif ($st === 'Sedang Terlaksana'): ?>
-                                    <a href="<?= BASE_URL ?>/admin/absensi/proker.php?id_progja=<?= (int)$row['id_progja'] ?>" class="btn-absen-proker">
+                                    <a href="<?= BASE_URL ?>/admin/absensi/proker.php?id_progja=<?= (int)$row['id_progja'] ?><?= $pm['is_agenda'] ? '&mode=agenda' : '' ?>" class="btn-absen-proker">
                                         <i class="fa-solid fa-clipboard-check"></i>
                                         <span>Catat Absensi (<?= (int)$row['total_absensi'] ?>)</span>
                                     </a>
@@ -997,7 +1003,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                                         <?php if ($st === 'Terlaksana' && (int)$row['total_foto_lpj'] > 0): ?>
                                             <a href="proposal_lpj.php?id=<?= (int)$row['id_progja'] ?>" class="proker-dropdown-item" role="menuitem">
                                                 <i class="fa-solid fa-file-circle-check"></i>
-                                                <span>LPJ Progja (<?= (int)$row['total_foto_lpj'] ?> Foto)</span>
+                                                <span>LPJ <?= $pm['is_agenda'] ? 'Agenda' : 'Progja' ?> (<?= (int)$row['total_foto_lpj'] ?> Foto)</span>
                                             </a>
                                         <?php elseif ($st === 'Terlaksana'): ?>
                                             <a href="detail.php?id=<?= (int)$row['id_progja'] ?>#dokumentasi-lpj" class="proker-dropdown-item" role="menuitem">
@@ -1034,10 +1040,10 @@ include dirname(__DIR__, 2) . '/includes/header.php';
 function confirmChangeStatus(form, progjaName) {
     const sel = form.querySelector('select[name="status"]');
     const newStatus = sel.value;
-    let message = `Ubah status program kerja "${progjaName}" menjadi "${newStatus}"?`;
+    let message = `Ubah status <?= e($pm['label_lower']) ?> "${progjaName}" menjadi "${newStatus}"?`;
 
     if (newStatus === 'Sedang Terlaksana') {
-        message += "\n\nCatatan: Status ini akan MEMBUKA absensi program kerja sehingga pengurus dapat mencatat kehadiran panitia dan anggota.";
+        message += "\n\nCatatan: Status ini akan MEMBUKA absensi <?= e($pm['label_lower']) ?> sehingga pengurus dapat mencatat kehadiran panitia dan anggota.";
     } else if (newStatus === 'Terlaksana') {
         message += "\n\nCatatan: Status ini menandakan kegiatan SELESAI. Absensi akan ditutup dan rekapitulasi kontribusi anggota otomatis dihitung.";
     } else if (newStatus === 'Belum Terlaksana') {
@@ -1050,7 +1056,7 @@ function confirmChangeStatus(form, progjaName) {
 function confirmDeleteProker(form) {
     closeAllProkerDropdowns();
     const progjaName = form.getAttribute('data-nama') || 'ini';
-    return confirm(`Apakah Anda yakin ingin menghapus program kerja "${progjaName}"?`);
+    return confirm(`Apakah Anda yakin ingin menghapus <?= e($pm['label_lower']) ?> "${progjaName}"?`);
 }
 
 function closeAllProkerDropdowns() {

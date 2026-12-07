@@ -101,8 +101,10 @@ if ($jenisLaporan === 'anggota') {
     $stmt->execute($params);
     $rows = $stmt->fetchAll();
 
-} elseif ($jenisLaporan === 'absensi_latihan' || $jenisLaporan === 'absensi_proker') {
-    $tipeAbs = $jenisLaporan === 'absensi_latihan' ? 'Latihan Rutin' : 'Program Kerja';
+} elseif (in_array($jenisLaporan, ['absensi_latihan', 'absensi_kumpulan', 'absensi_proker'], true)) {
+    $tipeAbs = $jenisLaporan === 'absensi_latihan'
+        ? 'Latihan Rutin'
+        : ($jenisLaporan === 'absensi_kumpulan' ? 'Kumpulan' : 'Program Kerja');
     $judulCetak = 'LAPORAN ABSENSI ' . strtoupper($tipeAbs) . ' UKM OLAHRAGA';
 
     $where = [
@@ -115,6 +117,11 @@ if ($jenisLaporan === 'anggota') {
         $where[] = "ab.id_kegiatan = :keg";
         $params[':keg'] = $idKegiatan;
     }
+    if ($idDivisi > 0) {
+        $where[] = "(a.id_divisi = :div OR k.id_divisi = :div2)";
+        $params[':div']  = $idDivisi;
+        $params[':div2'] = $idDivisi;
+    }
     if ($tglMulai !== '') {
         $where[] = "k.tanggal >= :m";
         $params[':m'] = $tglMulai;
@@ -126,7 +133,7 @@ if ($jenisLaporan === 'anggota') {
 
     $wSql = 'WHERE ' . implode(' AND ', $where);
     $stmt = $pdo->prepare("
-        SELECT ab.*, k.kode_kegiatan, k.nama_kegiatan, k.tanggal, a.kode_anggota, a.npm, a.nama_lengkap, d.nama_divisi
+        SELECT ab.*, k.kode_kegiatan, k.nama_kegiatan, k.deskripsi AS deskripsi_kegiatan, k.tanggal, a.kode_anggota, a.npm, a.nama_lengkap, d.nama_divisi
         FROM absensi ab
         INNER JOIN kegiatan k ON ab.id_kegiatan = k.id_kegiatan
         INNER JOIN anggota a ON ab.id_anggota = a.id_anggota
@@ -211,8 +218,9 @@ include dirname(__DIR__, 2) . '/includes/header.php';
     <a href="?jenis=kegiatan" class="btn <?= $jenisLaporan === 'kegiatan' ? 'btn-navy' : 'btn-outline' ?>">2. Kegiatan</a>
     <a href="?jenis=prestasi" class="btn <?= $jenisLaporan === 'prestasi' ? 'btn-navy' : 'btn-outline' ?>">3. Prestasi</a>
     <a href="?jenis=absensi_latihan" class="btn <?= $jenisLaporan === 'absensi_latihan' ? 'btn-navy' : 'btn-outline' ?>">4. Absensi Latihan Rutin</a>
-    <a href="?jenis=absensi_proker" class="btn <?= $jenisLaporan === 'absensi_proker' ? 'btn-navy' : 'btn-outline' ?>">5. Absensi Program Kerja</a>
-    <a href="<?= BASE_URL ?>/admin/program_kerja/rekap_keseluruhan.php" class="btn btn-outline">6. Rekap Program Kerja Angkatan 2024</a>
+    <a href="?jenis=absensi_kumpulan" class="btn <?= $jenisLaporan === 'absensi_kumpulan' ? 'btn-navy' : 'btn-outline' ?>">5. Absensi Kumpulan</a>
+    <a href="?jenis=absensi_proker" class="btn <?= $jenisLaporan === 'absensi_proker' ? 'btn-navy' : 'btn-outline' ?>">6. Absensi Program Kerja</a>
+    <a href="<?= BASE_URL ?>/admin/program_kerja/rekap_keseluruhan.php" class="btn btn-outline">7. Rekap Program Kerja Angkatan 2024</a>
 </div>
 
 <div class="card">
@@ -239,7 +247,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                 </div>
             <?php endif; ?>
 
-            <?php if (in_array($jenisLaporan, ['anggota', 'kegiatan', 'prestasi'], true)): ?>
+            <?php if (in_array($jenisLaporan, ['anggota', 'kegiatan', 'prestasi', 'absensi_latihan', 'absensi_kumpulan'], true)): ?>
                 <div class="filter-group">
                     <label for="id_divisi">Divisi Cabang Olahraga</label>
                     <select id="id_divisi" name="id_divisi" class="form-control">
@@ -253,13 +261,15 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                 </div>
             <?php endif; ?>
 
-            <?php if ($jenisLaporan === 'absensi_latihan' || $jenisLaporan === 'absensi_proker'): ?>
+            <?php if (in_array($jenisLaporan, ['absensi_latihan', 'absensi_kumpulan', 'absensi_proker'], true)): ?>
                 <div class="filter-group" style="flex:2;">
                     <label for="id_kegiatan">Filter Berdasarkan Kegiatan</label>
                     <select id="id_kegiatan" name="id_kegiatan" class="form-control">
                         <option value="0">-- Semua Kegiatan --</option>
                         <?php
-                        $targetJenis = $jenisLaporan === 'absensi_latihan' ? 'Latihan Rutin' : 'Program Kerja';
+                        $targetJenis = $jenisLaporan === 'absensi_latihan'
+                            ? 'Latihan Rutin'
+                            : ($jenisLaporan === 'absensi_kumpulan' ? 'Kumpulan' : 'Program Kerja');
                         foreach ($kegiatanOptions as $k):
                             if ($k['jenis_kegiatan'] !== $targetJenis) continue;
                         ?>
@@ -338,7 +348,12 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                                 <tr>
                                     <td><?= $i + 1 ?></td>
                                     <td><?= e($r['kode_kegiatan']) ?></td>
-                                    <td><strong><?= e($r['nama_kegiatan']) ?></strong></td>
+                                    <td>
+                                        <strong><?= e($r['nama_kegiatan']) ?></strong>
+                                        <?php if ($jenisLaporan === 'absensi_kumpulan' && !empty($r['deskripsi_kegiatan'])): ?>
+                                            <div style="font-size:11.5px;color:#64748b;"><?= e($r['deskripsi_kegiatan']) ?></div>
+                                        <?php endif; ?>
+                                    </td>
                                     <td><?= e($r['jenis_kegiatan']) ?></td>
                                     <td><?= e($r['nama_divisi'] ?? 'Semua Divisi') ?></td>
                                     <td><?= format_tanggal($r['tanggal']) ?></td>
@@ -407,7 +422,12 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                                 <tr>
                                     <td><?= $i + 1 ?></td>
                                     <td><?= format_tanggal($r['tanggal']) ?></td>
-                                    <td><strong><?= e($r['nama_kegiatan']) ?></strong></td>
+                                    <td>
+                                        <strong><?= e($r['nama_kegiatan']) ?></strong>
+                                        <?php if ($jenisLaporan === 'absensi_kumpulan' && !empty($r['deskripsi_kegiatan'])): ?>
+                                            <div style="font-size:11.5px;color:#64748b;"><?= e($r['deskripsi_kegiatan']) ?></div>
+                                        <?php endif; ?>
+                                    </td>
                                     <td><?= e($r['npm']) ?></td>
                                     <td><?= e($r['nama_lengkap']) ?></td>
                                     <td><?= e($r['nama_divisi'] ?? '-') ?></td>

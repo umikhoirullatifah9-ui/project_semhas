@@ -5,23 +5,27 @@
 
 require_once dirname(__DIR__, 2) . '/auth/auth_check.php';
 require_admin();
+require_once dirname(__DIR__, 2) . '/includes/progja_mode_helper.php';
 
-$pageTitle  = 'Tambah Program Kerja Angkatan 2024';
-$activeMenu = 'progja';
+$pm = resolve_progja_mode($PROKER_MODE ?? null);
+$pageTitle  = 'Tambah ' . $pm['label'] . ' Baru';
+$activeMenu = $pm['active_menu'];
 
 // Ambil Data Periode Aktif
 $stmtPeriode = $pdo->query("SELECT * FROM periode_kepengurusan WHERE angkatan = '2024' ORDER BY id_periode DESC LIMIT 1");
 $periodeAktif = $stmtPeriode->fetch();
 $idPeriode = (int)($periodeAktif['id_periode'] ?? 1);
 
-// Generate Auto Kode Program Kerja (PRJ-2024-00X)
-$stmtLast = $pdo->query("SELECT kode_progja FROM program_kerja WHERE kode_progja LIKE 'PRJ-2024-%' ORDER BY id_progja DESC LIMIT 1");
+// Generate Auto Kode Program Kerja / Agenda (PRJ-2024-00X atau AGD-2024-00X)
+$prefixCode = $pm['kode_prefix'];
+$stmtLast = $pdo->prepare("SELECT kode_progja FROM program_kerja WHERE kode_progja LIKE :pfx ORDER BY id_progja DESC LIMIT 1");
+$stmtLast->execute([':pfx' => $prefixCode . '%']);
 $lastCode = $stmtLast->fetchColumn();
 $nextNum = 1;
-if ($lastCode && preg_match('/PRJ-2024-(\d+)/', $lastCode, $m)) {
+if ($lastCode && preg_match('/-(\d+)$/', (string)$lastCode, $m)) {
     $nextNum = ((int)$m[1]) + 1;
 }
-$autoKode = sprintf('PRJ-2024-%03d', $nextNum);
+$autoKode = sprintf('%s%03d', $prefixCode, $nextNum);
 
 // Hitung jumlah anggota aktif (non-Pembina) untuk pilihan sasaran peserta
 $totalAnggotaAktif = hitung_anggota_aktif_peserta($pdo);
@@ -222,24 +226,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $stmtKeg = $pdo->prepare("
                 INSERT INTO kegiatan (kode_kegiatan, nama_kegiatan, jenis_kegiatan, id_divisi, tanggal, waktu_mulai, waktu_selesai, lokasi, deskripsi, status_kegiatan)
-                VALUES (:kode, :nama, 'Program Kerja', NULL, :tgl, '08:00:00', '17:00:00', :lok, '', :st)
+                VALUES (:kode, :nama, :jenis_keg, NULL, :tgl, '08:00:00', '17:00:00', :lok, '', :st)
             ");
             $stmtKeg->execute([
-                ':kode' => $kodeKegiatan,
-                ':nama' => $namaProgja,
-                ':tgl'  => $tanggalMulai,
-                ':lok'  => $lokasi,
-                ':st'   => $stKeg
+                ':kode'      => $kodeKegiatan,
+                ':nama'      => $namaProgja,
+                ':jenis_keg' => $pm['jenis_keg'],
+                ':tgl'       => $tanggalMulai,
+                ':lok'       => $lokasi,
+                ':st'        => $stKeg
             ]);
             $idKegiatanBaru = (int)$pdo->lastInsertId();
 
-            // 2. Simpan Program Kerja ke tabel program_kerja
+            // 2. Simpan Program Kerja / Agenda ke tabel program_kerja
             $stmtPrj = $pdo->prepare("
-                INSERT INTO program_kerja (id_periode, kode_progja, nama_progja, tema, deskripsi, penanggung_jawab, sasaran_peserta, id_divisi, tanggal_mulai, tanggal_selesai, lokasi, sumber_dana, anggaran_biaya, target_kegiatan, keterangan, status, id_kegiatan)
-                VALUES (:id_per, :kode, :nama, :tema, '', :pj, :sasaran, NULL, :tm, :ts, :lok, :dana, :anggaran, :tgt, '', :st, :id_keg)
+                INSERT INTO program_kerja (id_periode, kategori, kode_progja, nama_progja, tema, deskripsi, penanggung_jawab, sasaran_peserta, id_divisi, tanggal_mulai, tanggal_selesai, lokasi, sumber_dana, anggaran_biaya, target_kegiatan, keterangan, status, id_kegiatan)
+                VALUES (:id_per, :kategori, :kode, :nama, :tema, '', :pj, :sasaran, NULL, :tm, :ts, :lok, :dana, :anggaran, :tgt, '', :st, :id_keg)
             ");
             $stmtPrj->execute([
                 ':id_per'   => $idPeriode,
+                ':kategori' => $pm['kategori'],
                 ':kode'     => $kodeProgja,
                 ':nama'     => $namaProgja,
                 ':tema'     => $tema !== '' ? $tema : null,
@@ -298,7 +304,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $pdo->commit();
-            set_flash('success', "Program kerja '{$namaProgja}' berhasil ditambahkan ke kepengurusan Angkatan 2024.");
+            set_flash('success', $pm['label'] . " '{$namaProgja}' berhasil ditambahkan.");
             header('Location: detail.php?id=' . $idProgjaBaru);
             exit;
         } catch (Exception $e) {
@@ -313,11 +319,11 @@ include dirname(__DIR__, 2) . '/includes/header.php';
 
 <div class="page-header-bar">
     <div>
-        <h2>Tambah Program Kerja Baru</h2>
-        <p>Tambahkan agenda program kerja resmi kepengurusan UKM Olahraga periode Angkatan 2024.</p>
+        <h2>Tambah <?= e($pm['label']) ?> Baru</h2>
+        <p><?= $pm['is_agenda'] ? 'Tambahkan agenda kegiatan UKM Olahraga di luar program kerja (misalnya sparing antar kampus, undangan, atau uji coba).' : 'Tambahkan agenda program kerja resmi kepengurusan UKM Olahraga periode Angkatan 2024.' ?></p>
     </div>
     <div class="action-btns">
-        <a href="index.php" class="btn btn-outline">&larr; Kembali ke Daftar Proker</a>
+        <a href="index.php" class="btn btn-outline">&larr; Kembali ke Daftar <?= e($pm['label']) ?></a>
     </div>
 </div>
 
@@ -333,7 +339,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
 
 <div class="card">
     <div class="card-header">
-        <h3 class="card-title">Form Data Program Kerja Kepengurusan Angkatan 2024</h3>
+        <h3 class="card-title">Form Data <?= e($pm['label']) ?> Kepengurusan Angkatan 2024</h3>
     </div>
     <div class="card-body">
         <form method="POST" action="tambah.php">
@@ -353,14 +359,14 @@ include dirname(__DIR__, 2) . '/includes/header.php';
 
             <div class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:18px;">
                 <div class="form-group">
-                    <label for="kode_progja">Kode Program Kerja <span style="color:#e11d48;">*</span></label>
-                    <input type="text" id="kode_progja" name="kode_progja" class="form-control" value="<?= e($kodeProgja) ?>" required placeholder="Contoh: PRJ-2024-001">
-                    <small style="color:#64748b;font-size:11.5px;">Kode unik identifikasi program kerja.</small>
+                    <label for="kode_progja">Kode <?= e($pm['label']) ?> <span style="color:#e11d48;">*</span></label>
+                    <input type="text" id="kode_progja" name="kode_progja" class="form-control" value="<?= e($kodeProgja) ?>" required placeholder="Contoh: <?= e($pm['kode_prefix']) ?>001">
+                    <small style="color:#64748b;font-size:11.5px;">Kode unik identifikasi <?= e($pm['label_lower']) ?>.</small>
                 </div>
 
                 <div class="form-group">
-                    <label for="nama_progja">Nama Program Kerja <span style="color:#e11d48;">*</span></label>
-                    <input type="text" id="nama_progja" name="nama_progja" class="form-control" value="<?= e($namaProgja) ?>" required placeholder="Contoh: Turnamen Futsal Polinela Cup 2024">
+                    <label for="nama_progja">Nama <?= e($pm['label']) ?> <span style="color:#e11d48;">*</span></label>
+                    <input type="text" id="nama_progja" name="nama_progja" class="form-control" value="<?= e($namaProgja) ?>" required placeholder="<?= $pm['is_agenda'] ? 'Contoh: Sparing Futsal Antar Kampus Polinela vs Unila' : 'Contoh: Turnamen Futsal Polinela Cup 2024' ?>">
                 </div>
 
                 <div class="form-group" style="grid-column: 1 / -1;">
@@ -802,7 +808,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                 </div>
 
                 <div class="form-group" style="grid-column: 1 / -1;">
-                    <label for="status">Status Awal Program Kerja <span style="color:#e11d48;">*</span></label>
+                    <label for="status">Status Awal <?= e($pm['label']) ?> <span style="color:#e11d48;">*</span></label>
                     <select id="status" name="status" class="form-control" style="max-width:320px;">
                         <option value="Belum Terlaksana" <?= $statusProgja === 'Belum Terlaksana' ? 'selected' : '' ?>>
                             Belum Terlaksana (Tahap Perencanaan)
@@ -822,7 +828,7 @@ include dirname(__DIR__, 2) . '/includes/header.php';
 
             <div class="form-actions" style="margin-top:24px;display:flex;gap:12px;">
                 <button type="submit" class="btn btn-primary" style="padding:10px 24px;font-weight:600;">
-                    Simpan Program Kerja
+                    Simpan <?= e($pm['label']) ?>
                 </button>
                 <a href="index.php" class="btn btn-outline">Batal</a>
             </div>
