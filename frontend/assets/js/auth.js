@@ -9,8 +9,3 @@ function togglePassword() {
         toggleText.textContent = 'Lihat';
     }
 }
-
-function fillDemo(user, pass) {
-    document.getElementById('identity').value = user;
-    document.getElementById('password').value = pass;
-}

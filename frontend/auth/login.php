@@ -248,7 +248,7 @@ $flash = get_flash();
                     <div class="form-group">
                         <label for="password">Password</label>
                         <div class="password-input-wrap">
-                            <input type="password" id="password" name="password" class="form-control" placeholder="Password (nama divisi anggota, misal: badminton)" required>
+                            <input type="password" id="password" name="password" class="form-control" placeholder="Masukkan password Anda" required>
                             <button type="button" class="btn-toggle-pw" onclick="togglePassword()" title="Tampilkan/Sembunyikan Password">
                                 <span id="pwToggleText">Lihat</span>
                             </button>
@@ -259,16 +259,6 @@ $flash = get_flash();
                         Masuk ke Sistem
                     </button>
                 </form>
-
-                <div class="demo-credentials">
-                    <div class="demo-title">Akun Pengujian Cepat (Klik untuk isi otomatis):</div>
-                    <div class="demo-buttons">
-                        <button type="button" class="btn-demo" onclick="fillDemo('admin', 'admin123')">
-                            <strong>Admin / Pengurus</strong>
-                            <span>user: admin | pass: admin123</span>
-                        </button>
-                    </div>
-                </div>
 
                 <div class="auth-back-link">
                     <a href="<?= BASE_URL ?>/index.php">&larr; Kembali ke Beranda Portal UKM</a>

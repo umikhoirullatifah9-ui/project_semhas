@@ -214,7 +214,7 @@ if ($role !== 'admin' && function_exists('hitung_notifikasi_spt_belum_dibaca')) 
                 <span class="user-name-small truncate"><?= e($namaUser) ?></span>
                 <span class="user-sub-small truncate"><span class="online-dot"></span> <?= e($divisiUser) ?></span>
             </div>
-            <a href="<?= $baseUrl ?>/auth/logout.php" class="sidebar-logout-icon" title="Keluar / Logout" onclick="return confirm('Apakah Anda yakin ingin keluar?')">
+            <a href="<?= $baseUrl ?>/auth/logout.php" class="sidebar-logout-icon" title="Keluar / Logout" data-logout-trigger>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
             </a>
         </div>

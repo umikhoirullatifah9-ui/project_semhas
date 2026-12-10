@@ -80,6 +80,77 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
     });
+
+    // Modal Konfirmasi Logout di Tengah Layar
+    const logoutModal = document.getElementById('logoutConfirmModal');
+    const cancelLogoutBtn = document.getElementById('cancelLogoutBtn');
+    const confirmLogoutBtn = document.getElementById('confirmLogoutBtn');
+    const logoutTriggers = document.querySelectorAll('[data-logout-trigger]');
+
+    if (logoutModal && logoutTriggers.length > 0) {
+        function openLogoutModal(href) {
+            if (confirmLogoutBtn && href) {
+                confirmLogoutBtn.setAttribute('href', href);
+            }
+            logoutModal.classList.add('show');
+            logoutModal.setAttribute('aria-hidden', 'false');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeLogoutModal() {
+            logoutModal.classList.remove('show');
+            logoutModal.setAttribute('aria-hidden', 'true');
+            document.body.style.overflow = '';
+        }
+
+        logoutTriggers.forEach(function (trigger) {
+            trigger.addEventListener('click', function (e) {
+                e.preventDefault();
+                openLogoutModal(trigger.getAttribute('href'));
+            });
+        });
+
+        if (cancelLogoutBtn) {
+            cancelLogoutBtn.addEventListener('click', closeLogoutModal);
+        }
+
+        logoutModal.addEventListener('click', function (e) {
+            if (e.target === logoutModal) {
+                closeLogoutModal();
+            }
+        });
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && logoutModal.classList.contains('show')) {
+                closeLogoutModal();
+            }
+        });
+    }
+
+    // Petunjuk geser horizontal otomatis untuk tabel yang melebar di mobile
+    const responsiveTables = document.querySelectorAll('.table-responsive');
+    if (responsiveTables.length > 0) {
+        const hintEls = [];
+        responsiveTables.forEach(function (wrap) {
+            if (!wrap.previousElementSibling || !wrap.previousElementSibling.classList.contains('table-scroll-hint')) {
+                const hint = document.createElement('div');
+                hint.className = 'table-scroll-hint no-print';
+                hint.innerHTML = '<span>&#8596; Geser tabel ke samping untuk melihat seluruh kolom</span>';
+                wrap.parentNode.insertBefore(hint, wrap);
+                hintEls.push({ wrap: wrap, hint: hint });
+            }
+        });
+
+        function updateTableScrollHints() {
+            hintEls.forEach(function (item) {
+                const canScroll = item.wrap.scrollWidth > item.wrap.clientWidth + 4;
+                item.hint.classList.toggle('is-visible', canScroll);
+            });
+        }
+
+        updateTableScrollHints();
+        window.addEventListener('resize', updateTableScrollHints);
+    }
 });
 
 /**

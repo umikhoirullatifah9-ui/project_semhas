@@ -193,6 +193,10 @@ include dirname(__DIR__) . '/includes/header.php';
     gap: 18px;
     margin-bottom: 24px;
 }
+.metrics-row > * {
+    min-width: 0;
+    max-width: 100%;
+}
 .metric-box {
     background: var(--surface-container-low);
     border: 1px solid var(--border-glass);
@@ -249,11 +253,17 @@ include dirname(__DIR__) . '/includes/header.php';
     grid-template-columns: 1.45fr 1fr;
     gap: 22px;
     align-items: flex-start;
+    width: 100%;
+    max-width: 100%;
 }
-.bento-left, .bento-right {
+.bento-grid > *,
+.bento-left,
+.bento-right {
     display: flex;
     flex-direction: column;
     gap: 22px;
+    min-width: 0;
+    max-width: 100%;
 }
 
 /* Schedule Card Item */
@@ -267,10 +277,51 @@ include dirname(__DIR__) . '/includes/header.php';
     justify-content: space-between;
     gap: 14px;
     margin-bottom: 10px;
+    max-width: 100%;
     transition: background 0.15s ease;
+}
+.schedule-item:last-child {
+    margin-bottom: 0;
 }
 .schedule-item:hover {
     background: rgba(255, 255, 255, 0.04);
+}
+.schedule-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    min-width: 0;
+    flex: 1;
+}
+.schedule-info {
+    min-width: 0;
+    flex: 1;
+}
+.schedule-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+}
+.schedule-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #ffffff;
+    line-height: 1.35;
+    word-break: break-word;
+}
+.schedule-meta {
+    font-size: 12px;
+    color: #94a3b8;
+    display: flex;
+    align-items: center;
+    gap: 6px 12px;
+    flex-wrap: wrap;
+    line-height: 1.45;
+}
+.schedule-status {
+    flex-shrink: 0;
 }
 .schedule-date-box {
     width: 48px;
@@ -332,6 +383,7 @@ include dirname(__DIR__) . '/includes/header.php';
 }
 .profile-info-table {
     width: 100%;
+    table-layout: fixed;
     text-align: left;
     font-size: 12.5px;
     border-top: 1px solid var(--border-glass);
@@ -340,6 +392,9 @@ include dirname(__DIR__) . '/includes/header.php';
 .profile-info-table tr td {
     padding: 6px 0;
     color: var(--text-main);
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    vertical-align: top;
 }
 .profile-info-table tr td:first-child {
     color: #94a3b8;
@@ -376,14 +431,22 @@ include dirname(__DIR__) . '/includes/header.php';
     }
     .hero-action-buttons .btn {
         width: 100%;
-        padding: 9px 10px;
+        min-height: 42px;
+        padding: 8px 10px;
         font-size: 12px;
+        white-space: normal;
+        text-align: center;
+        line-height: 1.25;
         justify-content: center;
     }
     .schedule-item {
         flex-direction: column;
         align-items: flex-start;
+        padding: 12px;
         gap: 10px;
+    }
+    .schedule-title {
+        font-size: 13.5px;
     }
 }
 </style>
@@ -532,25 +595,25 @@ include dirname(__DIR__) . '/includes/header.php';
             <?php else: ?>
                 <?php foreach ($kegiatanTerbaru as $keg): ?>
                     <div class="schedule-item">
-                        <div style="display:flex;align-items:center;gap:14px;min-width:0;">
+                        <div class="schedule-main">
                             <div class="schedule-date-box">
                                 <strong><?= date('d', strtotime($keg['tanggal'])) ?></strong>
                                 <span><?= date('M', strtotime($keg['tanggal'])) ?></span>
                             </div>
-                            <div style="min-width:0;">
-                                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:2px;">
-                                    <span style="font-size:14px;font-weight:700;color:#ffffff;" class="truncate">
+                            <div class="schedule-info">
+                                <div class="schedule-title-row">
+                                    <span class="schedule-title">
                                         <?= e($keg['nama_kegiatan']) ?>
                                     </span>
                                     <span class="badge badge-info"><?= e($keg['jenis_kegiatan']) ?></span>
                                 </div>
-                                <div style="font-size:12px;color:#94a3b8;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                                <div class="schedule-meta">
                                     <span><i class="fa-solid fa-location-dot" style="color:#38bdf8;"></i> <?= e($keg['lokasi']) ?></span>
                                     <span><i class="fa-solid fa-users" style="color:#60a5fa;"></i> <?= e($keg['nama_divisi'] ?? 'Semua Divisi') ?></span>
                                 </div>
                             </div>
                         </div>
-                        <div>
+                        <div class="schedule-status">
                             <span class="badge badge-success">
                                 <i class="fa-solid fa-circle-check"></i> <?= e($keg['status_kegiatan']) ?>
                             </span>
