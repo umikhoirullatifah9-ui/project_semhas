@@ -34,12 +34,15 @@ if not "%XAMPP_PATH%"=="" (
     echo       Menunggu database siap...
     timeout /t 3 /nobreak >nul
 
-    echo [3/3] Membuka website di browser: http://localhost/ukm-olahraga/
-    start "" "http://localhost/ukm-olahraga/"
+    for %%I in ("%~dp0.") do set "APP_DIR=%%~nxI"
+    set "APP_URL=http://localhost/%APP_DIR%/"
+
+    echo [3/3] Membuka website di browser: %APP_URL%
+    start "" "%APP_URL%"
     echo.
     echo ==============================================================
     echo   BERHASIL! Server sudah aktif dan website telah dibuka:
-    echo   URL: http://localhost/ukm-olahraga/
+    echo   URL: %APP_URL%
     echo.
     echo   Catatan: Jika koneksi MySQL terputus, Anda juga dapat
     echo   mengeklik tombol [Start] pada MySQL di XAMPP Control Panel.

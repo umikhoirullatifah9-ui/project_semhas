@@ -11,11 +11,17 @@
 
 ## Cara Menjalankan di XAMPP
 1. Pastikan **Apache** dan **MySQL** pada aplikasi **XAMPP Control Panel** sudah berstatus **Running (Hijau)**.
-2. Salin atau pindahkan seluruh isi folder proyek ini ke dalam folder `C:\xampp\htdocs\ukm_olahraga` (atau buat symbolic link ke `htdocs`).
+2. Letakkan folder proyek ini di `C:\xampp\htdocs\project_semhas-main` (atau folder lain di dalam `htdocs`).
 3. Buka browser dan akses:
-   `http://localhost/ukm_olahraga/`
-4. **Otomatisasi Database**: Saat halaman pertama kali dibuka, file `config/koneksi.php` akan otomatis membuat database `db_ukm_olahraga` beserta seluruh tabel dan data contoh (dummy data) dari `database/db_ukm_olahraga.sql`.
-   *(Jika ingin mengimpor manual via phpMyAdmin, buat database `db_ukm_olahraga` lalu import file `database/db_ukm_olahraga.sql`).*
+   `http://localhost/project_semhas-main/`
+4. **Otomatisasi Database**: Saat halaman pertama kali dibuka, `config/database.php` akan otomatis terhubung ke database `sim_ukm_olahraga` (dan membuat skema awal dari `database/migrations/001_create_sim_ukm_olahraga.sql` jika belum ada).
+   *(Jika ingin mengimpor manual via phpMyAdmin, buat database `sim_ukm_olahraga` lalu import file `database/migrations/001_create_sim_ukm_olahraga.sql`).*
+
+## Struktur Direktori
+- `backend/` — konfigurasi database (`backend/config/database.php`), skrip SQL & migrasi (`backend/database/`), serta logika helper (`backend/helpers/`).
+- `frontend/` — portal publik, halaman Admin & Anggota, komponen layout (`frontend/includes/`), aset statis CSS/JS/gambar (`frontend/assets/`), autentikasi, dan unggahan (`frontend/uploads/`).
+- `docs/` — dokumentasi arsitektur proyek ([`STRUKTUR_PROYEK.md`](docs/STRUKTUR_PROYEK.md)).
+- `.htaccess` — rewrite otomatis Apache XAMPP dari URL root ke `frontend/` serta proteksi akses langsung ke `backend/`.
 
 ## Akun Login Sistem
 | Role Pengguna | Username / NPM | Password | Hak Akses |

@@ -1,0 +1,25 @@
+Options -Indexes
+RewriteEngine On
+
+# Lindungi direktori backend dan dokumen internal dari akses HTTP langsung
+RewriteRule ^backend(/|$) - [F,L]
+RewriteRule ^docs(/|$) - [F,L]
+RewriteRule ^(\.gitignore|JALANKAN_WEB\.bat|README\.md)$ - [F,L]
+
+# Hentikan rewrite jika request sudah mengarah ke frontend/
+RewriteRule ^frontend(/|$) - [L]
+
+# Root URL langsung diarahkan ke frontend/index.php
+RewriteRule ^$ frontend/index.php [L]
+
+# Jika path adalah direktori utama admin/ atau anggota/, arahkan ke dashboard masing-masing
+RewriteRule ^admin/?$ frontend/admin/dashboard.php [L]
+RewriteRule ^anggota/?$ frontend/anggota/dashboard.php [L]
+
+# Jika path adalah direktori pada frontend/ (mis. /admin/anggota atau /admin/anggota/),
+# arahkan langsung ke index.php di dalamnya agar mod_dir tidak redirect ke /frontend/...
+RewriteCond %{REQUEST_URI} ^(.*/)?([^/]+)/?$
+RewriteRule ^(admin/(?:agenda|anggota|divisi|dokumentasi|jabatan|kegiatan|laporan|prestasi|program_kerja|users)|auth)/?$ frontend/$1/index.php [L]
+
+# Arahkan seluruh request halaman, API, aset, dan upload ke folder frontend/
+RewriteRule ^(.*)$ frontend/$1 [L]
